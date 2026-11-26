@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin, ResolvedConfig } from "vite";
@@ -13,7 +13,7 @@ import {
 } from "./detect_loader.js";
 import { transformMetadataImageUrls } from "./metadata_transform.js";
 import { pruneBuildOutput } from "./prune_build.js";
-import { classifyImageUsages, collectUnusedImages, getPrunableOriginalPaths } from "./scan_used.js";
+import { classifyImageUsages, collectUnusedImages, getPrunableOriginalPaths, IGNORED_DIRS } from "./scan_used.js";
 
 export const VIRTUAL_IMAGE_SHIM_ID = "virtual:cloudflare-next-intl-image";
 export const VIRTUAL_MANIFEST_ID = "virtual:cloudflare-next-intl-images-manifest";
@@ -244,7 +244,20 @@ export function imageOptimizerPlugin(
                     }
                 }
                 if (resolved.pruneUnusedFromBuild) {
-                    for (const rel of await collectUnusedImages(root, resolved.dirs, "public")) {
+                    let dirsToScan: readonly string[] = resolved.dirs;
+                    if (!options?.dirs) {
+                        const publicRoot = path.resolve(root, "public");
+                        if (existsSync(publicRoot)) {
+                            const entries = readdirSync(publicRoot, { withFileTypes: true });
+                            const discovered = entries
+                                .filter((e) => e.isDirectory() && e.name !== "generated" && !IGNORED_DIRS.has(e.name))
+                                .map((e) => `public/${e.name}`);
+                            if (discovered.length > 0) {
+                                dirsToScan = Array.from(new Set([...resolved.dirs, ...discovered]));
+                            }
+                        }
+                    }
+                    for (const rel of await collectUnusedImages(root, dirsToScan, "public")) {
                         prunable.add(rel);
                     }
                 }

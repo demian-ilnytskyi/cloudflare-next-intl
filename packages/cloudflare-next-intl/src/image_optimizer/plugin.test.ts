@@ -408,5 +408,31 @@ describe("imageOptimizerPlugin", () => {
             await cleanup(root);
         }
     });
+
+    it("auto-discovers public subdirectories for pruneUnusedFromBuild when dirs option is not passed", async () => {
+        const root = await makeTempDir();
+        await writeFixturePng(path.join(root, "public", "marketing"), "unused.png", 20, 20);
+        await writeFixturePng(path.join(root, "public", "generated"), "gen.png", 20, 20);
+        await writeFixturePng(path.join(root, "public", ".git"), "git.png", 20, 20);
+
+        const cwdSpy = vi.spyOn(process, "cwd").mockReturnValue(root);
+        try {
+            const plugin = imageOptimizerPlugin({
+                blur: false,
+                pruneOriginalsFromBuild: false,
+                pruneUnusedFromBuild: true,
+            });
+            const configResolved = plugin.configResolved as (config: { command: string }) => void;
+            configResolved({ command: "build" });
+
+            const mockContext = { info: vi.fn() };
+            const buildStart = plugin.buildStart as (this: typeof mockContext) => Promise<void>;
+            await buildStart.call(mockContext);
+            expect(mockContext.info).toHaveBeenCalled();
+        } finally {
+            cwdSpy.mockRestore();
+            await cleanup(root);
+        }
+    });
 });
 

@@ -58,5 +58,33 @@ describe("pruneBuildOutput", () => {
         expect(dirResult.prunedFiles).toEqual([]);
         expect(existsSync(subDir)).toBe(true);
     });
+
+    it("prunes matching hashed files in _next/static/media and _vinext/static/media", () => {
+        const tmpDir = path.join(os.tmpdir(), `test-prune-media-${Date.now()}`);
+        const clientDir = path.join(tmpDir, "dist", "client");
+        const nextMediaDir = path.join(clientDir, "_next", "static", "media");
+        const vinextMediaDir = path.join(clientDir, "_vinext", "static", "media");
+
+        mkdirSync(nextMediaDir, { recursive: true });
+        mkdirSync(vinextMediaDir, { recursive: true });
+
+        const hashed1 = path.join(nextMediaDir, "footer.e9d7ddcd.png");
+        const hashed2 = path.join(vinextMediaDir, "hero.1234abcd.webp");
+        const keepHashed = path.join(nextMediaDir, "other.abcd1234.png");
+
+        writeFileSync(hashed1, "hashed content 1");
+        writeFileSync(hashed2, "hashed content 2");
+        writeFileSync(keepHashed, "keep content");
+
+        const result = pruneBuildOutput(
+            [clientDir],
+            ["marketing/shared/footer.png", "marketing/hero.webp"],
+        );
+
+        expect(existsSync(hashed1)).toBe(false);
+        expect(existsSync(hashed2)).toBe(false);
+        expect(existsSync(keepHashed)).toBe(true);
+        expect(result.bytesSaved).toBeGreaterThan(0);
+    });
 });
 

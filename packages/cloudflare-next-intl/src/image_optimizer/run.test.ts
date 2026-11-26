@@ -162,6 +162,17 @@ describe("run", () => {
         await cleanup(root);
     });
 
+    it("collectImages skips generated folder and ignored dirs", async () => {
+        const root = await makeProject();
+        await writeFixturePng(path.join(root, "public", "generated"), "gen.png", 10, 10);
+        await writeFixturePng(path.join(root, "public", "node_modules"), "mod.png", 10, 10);
+        await writeFixturePng(path.join(root, "public", "images"), "valid.png", 10, 10);
+
+        const found = await collectImages(["public"], root);
+        expect(found).toEqual([path.join(root, "public", "images", "valid.png")]);
+        await cleanup(root);
+    });
+
     it("run writes a manifest and emits optimized images using default cacheFile", async () => {
         const root = await makeProject();
         await writeFixturePng(path.join(root, "public", "images"), "a.png", 40, 40);

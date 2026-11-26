@@ -5,7 +5,7 @@ import { isFresh, loadCache, saveCache } from "./cache.js";
 import type { CacheData } from "./cache.js";
 import { writeManifest } from "./manifest.js";
 import { EXTENSION_BY_FORMAT, processImage, toGeneratedPath, toPublicSrc, withWidthSuffix } from "./process_image.js";
-import { collectUnusedImages, collectUsedImageOverrides, collectUsedImages } from "./scan_used.js";
+import { collectUnusedImages, collectUsedImageOverrides, collectUsedImages, IGNORED_DIRS } from "./scan_used.js";
 import { resolveImageConfig, SUPPORTED_EXTENSIONS } from "./types.js";
 import type { ImageFormat, ImageOverrideOptions, OptimizedImage, ResolvedOptions } from "./types.js";
 import type { CacheEntry } from "./cache.js";
@@ -39,6 +39,7 @@ async function walk(directory: string, found: string[]): Promise<void> {
         return;
     }
     for (const item of items) {
+        if (item.name === "generated" || IGNORED_DIRS.has(item.name)) continue;
         const full = path.join(directory, item.name);
         if (item.isDirectory()) {
             await walk(full, found);
