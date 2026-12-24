@@ -706,6 +706,28 @@ describe('performCacheBustReload', () => {
         expect(replaceMock.mock.calls[0][0]).toContain('https://example.com/test?_stale_reload=');
     });
 
+    it('waits while the visitor is leaving, and reloads only if they stayed', async () => {
+        vi.useFakeTimers();
+        const replaceMock = vi.fn();
+        Object.defineProperty(window, 'location', {
+            value: { href: 'https://example.com/test', replace: replaceMock },
+            writable: true,
+            configurable: true,
+        });
+        window.__cfniLeavingAt = Date.now();
+        try {
+            const { performCacheBustReload } = await import('./use_stale_deploy_recovery.js');
+            performCacheBustReload();
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(replaceMock).not.toHaveBeenCalled();
+            await vi.advanceTimersByTimeAsync(7000);
+            expect(replaceMock).toHaveBeenCalledTimes(1);
+        } finally {
+            delete window.__cfniLeavingAt;
+            vi.useRealTimers();
+        }
+    });
+
     it('falls back to window.location.reload when URL parsing/replace throws', async () => {
         const reloadMock = vi.fn();
         Object.defineProperty(window, 'location', {

@@ -1,4 +1,5 @@
 import React from 'react';
+import { leavingWindowMs } from './is_leaving_page.js';
 import { defaultStaleDeployPatterns } from './is_stale_deploy_error.js';
 
 export const defaultReloadHtml =
@@ -32,6 +33,12 @@ export default function StaleDeployScripts({
                 // health probe below.
                 var probeUrl = null;
                 var maxProbes = 3;
+                // Leaving a half-loaded page makes Firefox report its aborted
+                // chunks as failed. Reloading then would cancel the visitor's
+                // own navigation, so wait until they are gone or have stayed.
+                window.addEventListener('beforeunload', function() { window.__cfniLeavingAt = Date.now(); });
+                window.addEventListener('pageshow', function() { window.__cfniLeavingAt = 0; });
+                function isLeaving() { return Date.now() - (window.__cfniLeavingAt || 0) < ${leavingWindowMs}; }
                 function isStale(msg) {
                     if (msg === undefined || msg === null) return true;
                     msg = String(msg).toLowerCase();
@@ -89,6 +96,7 @@ export default function StaleDeployScripts({
                     } catch (e) {}
                 }
                 function doReload() {
+                    if (isLeaving()) return void setTimeout(doReload, 1000);
                     try {
                         var u = new URL(window.location.href);
                         u.searchParams.set('_stale_reload', String(Date.now()));
@@ -122,6 +130,7 @@ export default function StaleDeployScripts({
                 }
                 function recover(msg, source) {
                     if (attemptedThisLoad) return;
+                    if (isLeaving()) return void setTimeout(function() { recover(msg, source); }, 1000);
                     try {
                         var stale = isStale(msg);
                         console.warn('[StaleDeploy early-catch] Intercepted:', { source: source, msg: msg, isStale: stale });
@@ -223,7 +232,7 @@ export default function StaleDeployScripts({
                                 localStorage.setItem('buildId', BUILD_ID);
                                 localStorage.setItem('buildIdSetAt', String(Date.now()));
                             } catch (e) {}
-                            if(prevBuild){
+                            if(prevBuild && !(Date.now() - (window.__cfniLeavingAt || 0) < ${leavingWindowMs})){
                                 try {
                                     window.location.reload(true);
                                 } catch (e) {

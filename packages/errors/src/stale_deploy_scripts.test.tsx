@@ -35,4 +35,66 @@ describe('StaleDeployScripts', () => {
         const earlyCatch = container.querySelector('#stale-deploy-early-catch');
         expect(earlyCatch?.textContent).toContain(customHtml);
     });
+
+    describe('while the visitor is already leaving the page', () => {
+        type Handler = (event: unknown) => void;
+
+        function runEarlyCatch() {
+            vi.stubEnv('NODE_ENV', 'production');
+            vi.useFakeTimers();
+            vi.spyOn(console, 'warn').mockImplementation(() => {});
+            sessionStorage.clear();
+            const { container } = render(<StaleDeployScripts />);
+            const code = container.querySelector('#stale-deploy-early-catch')?.textContent ?? '';
+            const handlers: Record<string, Handler[]> = {};
+            const replace = vi.fn();
+            const fakeWindow: Record<string, unknown> = {
+                location: { href: 'https://example.com/x', origin: 'https://example.com', replace },
+                addEventListener: (type: string, handler: Handler) => { (handlers[type] ??= []).push(handler); },
+            };
+            const fetchMock = vi.fn(async () => new Response('', { headers: { 'content-type': 'text/javascript' } }));
+            new Function('window', 'fetch', code)(fakeWindow, fetchMock);
+            const fire = (type: string, event: unknown = {}) => handlers[type]?.forEach((handler) => handler(event));
+            const failChunk = () => fire('error', { target: { tagName: 'SCRIPT', src: 'https://example.com/_next/a.js' } });
+            return { fire, failChunk, replace };
+        }
+
+        afterEach(() => {
+            vi.useRealTimers();
+            vi.restoreAllMocks();
+            document.querySelectorAll('[id^="cfni-stale"]').forEach((el) => el.remove());
+        });
+
+        it('reloads for a failed chunk when nobody is navigating', async () => {
+            const { failChunk, replace } = runEarlyCatch();
+            failChunk();
+            await vi.advanceTimersByTimeAsync(100);
+            expect(replace).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not reload for a chunk aborted by a navigation', async () => {
+            const { fire, failChunk, replace } = runEarlyCatch();
+            fire('beforeunload');
+            failChunk();
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(replace).not.toHaveBeenCalled();
+        });
+
+        it('still recovers when the navigation never happened', async () => {
+            const { fire, failChunk, replace } = runEarlyCatch();
+            fire('beforeunload');
+            failChunk();
+            await vi.advanceTimersByTimeAsync(12000);
+            expect(replace).toHaveBeenCalledTimes(1);
+        });
+
+        it('recovers normally after the page is restored by the Back button', async () => {
+            const { fire, failChunk, replace } = runEarlyCatch();
+            fire('beforeunload');
+            fire('pageshow', { persisted: true });
+            failChunk();
+            await vi.advanceTimersByTimeAsync(100);
+            expect(replace).toHaveBeenCalledTimes(1);
+        });
+    });
 });

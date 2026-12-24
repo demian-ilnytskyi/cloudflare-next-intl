@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import isStaleDeployError from './is_stale_deploy_error.js';
 import { extractLowercaseMessage, messageMatchesAnyPattern } from './match_error_message.js';
+import isLeavingPage from './is_leaving_page.js';
 import clearClientCache from './clear_client_cache.js';
 
 /**
@@ -155,6 +156,10 @@ function canRecover(error: unknown): boolean {
 
 export function performCacheBustReload(): void {
     if (typeof window === 'undefined') return;
+    if (isLeavingPage()) {
+        setTimeout(performCacheBustReload, 1000);
+        return;
+    }
     try {
         const url = new URL(window.location.href);
         url.searchParams.set('_stale_reload', String(Date.now()));
