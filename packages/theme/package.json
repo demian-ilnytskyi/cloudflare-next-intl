@@ -1,6 +1,6 @@
 {
   "name": "cloudflare-next-intl-theme",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Theme switcher and dark mode bootstrap script for Next.js App Router and Cloudflare",
   "main": "dist/src/index.js",
   "types": "dist/src/index.d.ts",

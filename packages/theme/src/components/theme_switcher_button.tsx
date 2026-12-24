@@ -17,7 +17,12 @@ export default function ThemeSwticherButton({
     const [isDarkMode, setDarkMode] = useState(false);
 
     useEffect(() => {
-        setDarkMode(document.documentElement.classList.contains('dark'));
+        const root = document.documentElement;
+        const sync = () => setDarkMode(root.classList.contains('dark'));
+        sync();
+        const observer = new MutationObserver(sync);
+        observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+        return () => observer.disconnect();
     }, []);
 
     function changeTheme() {

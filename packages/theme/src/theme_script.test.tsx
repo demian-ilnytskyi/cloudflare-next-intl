@@ -54,4 +54,25 @@ describe('ThemeScript', () => {
         new Function(code)();
         expect(document.documentElement.classList.contains('dark')).toBe(false);
     });
+
+    it.each([
+        ['true', false, true],
+        ['false', true, false],
+    ])('applies the saved theme (dark=%s) when Back restores a page from memory', (cookie, before, after) => {
+        const { container } = render(<ThemeScript />);
+        new Function(container.querySelector('#cfni-theme')?.textContent ?? '')();
+        document.documentElement.classList.toggle('dark', before);
+        document.cookie = `__is_dark_key__=${cookie}; path=/`;
+        window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+        expect(document.documentElement.classList.contains('dark')).toBe(after);
+    });
+
+    it('keeps the current theme on Back when cookies are blocked', () => {
+        const { container } = render(<ThemeScript />);
+        new Function(container.querySelector('#cfni-theme')?.textContent ?? '')();
+        document.cookie = `${isDarkCookieKey}=; path=/; max-age=0;`;
+        document.documentElement.classList.add('dark');
+        window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+        expect(document.documentElement.classList.contains('dark')).toBe(true);
+    });
 });

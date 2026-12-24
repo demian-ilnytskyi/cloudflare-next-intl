@@ -47,6 +47,10 @@ export default function ThemeScript(): React.JSX.Element {
                         setTheme(isDark === 'true');
                     }
 
+                    window.addEventListener('pageshow', (event) => {
+                        if (event.persisted && getCookie('${isDarkCookieKey}') !== null) syncTheme();
+                    });
+
                     try {
                         const pushState = history.pushState;
                         const replaceState = history.replaceState;
