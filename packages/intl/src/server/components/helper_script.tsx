@@ -8,6 +8,8 @@ import { recordRedirectScript } from "../../general/locale_redirects.js";
  * `<script>` tags that run before hydration:
  * - redirects to the locale-prefixed URL if the locale cookie disagrees
  *   with the current path (covers client-side navigation edge cases)
+ * - remembers the middleware's locale redirects, so `LocaleLink` can refresh
+ *   the cached ones
  *
  * Also renders `<link rel="dns-prefetch">` hints for provided origins, and —
  * when `locale` is passed — a `<meta httpEquiv="Content-Language">` tag.

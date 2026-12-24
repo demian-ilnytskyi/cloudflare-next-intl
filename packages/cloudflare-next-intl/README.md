@@ -202,6 +202,12 @@ import Link from "cloudflare-next-intl/Link";
 `LocaleLink` (client-only) is for explicitly switching locale, e.g. a
 language switcher — see the Client Components example above.
 
+When the visitor taps `LocaleLink`, it saves the new locale and refreshes the
+cached locale redirects that still lead to the old one, so a redirect cached by
+the browser (`Cache-Control: max-age`) cannot send the visitor back to the
+previous language. All other cached pages stay in the cache. This needs
+`IntlHelperScript` in the layout: it remembers which addresses were redirected.
+
 ### Reading the current locale
 
 ```tsx
@@ -730,6 +736,8 @@ through `@intl-config`.
 When a new version of your application is deployed to Cloudflare Workers, users on older client sessions may encounter `ChunkLoadError` or failed dynamic imports when requesting outdated chunks.
 
 `IntlHelperScript` renders an early-catch `<script>` (production only, id `stale-deploy-early-catch`) that runs before hydration and listens for `window.error`/`unhandledrejection` events matching the same patterns as `isStaleDeployError` (inlined as JSON, so it stays in sync with `staleDeployPatterns` config), then force-reloads (throttled to once per 15s, capped at 2 attempts per build id — a 3rd stale-deploy error for the same build id falls through instead of reloading again; the count resets once a new build id is seen). It also listens for `error` events during the capture phase to catch resource-load failures (a same-origin chunk `<script>`/`<link>` 404ing or served with a disallowed MIME type), which fire a non-bubbling, message-less `error` event on the element itself rather than surfacing as a catchable message; a failed third-party resource (analytics, reCAPTCHA, etc.) is ignored, since only the app's own build output can break its module graph. This covers the case a React-level recovery (`useStaleDeployRecovery` below) cannot: when the chunk that failed to load is part of your own error boundary/global-error bundle, React never gets a chance to render the recovery UI. Both layers share the same `sessionStorage['stale-deploy-recovery-reloaded']` marker keyed by build id, so they can't double-reload each other. No setup beyond rendering `<IntlHelperScript />` is required.
+
+A page that the visitor is already leaving is not reloaded, because the browser cancels its unfinished chunk downloads and that looks like a stale deploy. If the visitor is still on the page about 10 seconds later, recovery runs as usual.
 
 `installGlobalErrorOverride` (used internally by error reporting setup) also reports these same-tree resource-load failures — a failed `script`/`link` load is reported via `reportError` instead of being silently dropped, since the browser gives it no bubbling event or message to catch any other way.
 

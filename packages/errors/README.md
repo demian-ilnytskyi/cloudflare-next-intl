@@ -54,6 +54,8 @@ export default function ErrorBoundary({ error, reset }: { error: Error & { diges
 
 Or inject inline pre-hydration script tags with `<StaleDeployScripts />` in your root layout `<head>`.
 
+A page that the visitor is already leaving is not reloaded, because the browser cancels its unfinished chunk downloads and that looks like a stale deploy. If the visitor is still on the page about 10 seconds later, recovery runs as usual.
+
 ### 2. Wrap Server Actions
 
 Safely handle server errors, log them, and report them:

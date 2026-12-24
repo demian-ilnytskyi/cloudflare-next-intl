@@ -1,3 +1,5 @@
 # cloudflare-next-intl-errors
 
 Error reporting and stale deploy recovery for Next.js App Router and Cloudflare.
+
+Stale deploy recovery does not reload a page the visitor is already leaving; it retries about 10 seconds later if they stayed.

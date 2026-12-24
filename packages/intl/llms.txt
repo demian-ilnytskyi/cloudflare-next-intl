@@ -12,6 +12,9 @@ Zero external runtime dependencies. Zero dependencies on auth, cookie consent, o
 - `cloudflare-next-intl-intl/setIntlConfig`: `setIntlConfig` helper to build validated `IntlRoutingConfig`.
 - `cloudflare-next-intl-intl/types`: `IntlRoutingConfig`, `RoutingConfig`, `Locales`, `LocalePrefixMode`, etc.
 
+## Locale switching
+`LocaleLink` saves the locale on tap and refreshes only the browser-cached locale redirects that lead to another locale; other cached pages are kept. Requires `IntlHelperScript` in the layout, which records redirects from the middleware's `__locale_redirect_*` cookies. Background requests never change an already saved locale.
+
 ## Required Setup
 Requires `@intl-config` module alias in `next.config` (and `wrangler.toml` for Workers) pointing to your `intl_config.ts` and `@locale-file` pointing to messages directory.
 Internal subpaths under `cloudflare-next-intl-intl/internal/*` are intended for wrapper packages only.

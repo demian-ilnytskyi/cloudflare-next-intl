@@ -17,7 +17,7 @@ other subpath can be used.
 - `./serverProvider` — `IntlProvider` server component (also under `./server`).
 - `./Link` — server-side locale-aware `<Link>` (also under `./server`).
 - `./IntlHelperScript` — inline script for flash-free locale/theme hydration; also renders the Google tag (gtag.js) for `cookieConsent.googleTagId` (defaults to `analytics.googleAdsId`; `googleTag: false` or `googleTagId: false` turns it off).
-- `./LocaleLink` — client-side locale-aware link (counterpart to `./Link`).
+- `./LocaleLink` — client-side locale-switching link (counterpart to `./Link`). On tap it refreshes browser-cached locale redirects that lead to another locale; needs `./IntlHelperScript` in the layout.
 - `./usePathname` — client hook: pathname with locale prefix stripped.
 - `./metadata` — Next.js `generateMetadata` helper with locale alternates.
 - `./setCookieClient` / `./getCookieClient` — small client cookie utilities (not used internally for locale routing).

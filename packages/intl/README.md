@@ -208,8 +208,15 @@ import LocaleLink from "cloudflare-next-intl-intl/LocaleLink";
 <LocaleLink href="/" locale="de">Deutsch</LocaleLink> // client-only, switches the locale
 ```
 
+When the visitor taps `LocaleLink`, it saves the new locale and refreshes the
+cached locale redirects that still lead to the old one, so a redirect cached by
+the browser (`Cache-Control: max-age`) cannot send the visitor back to the
+previous language. All other cached pages stay in the cache. This needs
+`IntlHelperScript` in the layout: it remembers which addresses were redirected.
+
 `usePathname` (`cloudflare-next-intl-intl/usePathname`) returns the current path
-without the locale prefix.
+without the locale prefix. Only a whole first segment counts as a locale:
+`/en/about` becomes `/about`, while `/energy` stays `/energy`.
 
 ### Geo & timezone (Cloudflare)
 
@@ -245,6 +252,11 @@ export async function generateMetadata({ params }) {
 import setCookie from "cloudflare-next-intl-intl/setCookie";
 import getCookie from "cloudflare-next-intl-intl/getCookie";
 ```
+
+The middleware also sets a short-lived `__locale_redirect_*` cookie (1 minute)
+with each locale redirect. `IntlHelperScript` moves it to `localStorage` for
+`LocaleLink`. Background requests (Server Actions, `fetch`, `HEAD`) never change
+a locale that the visitor already has saved.
 
 ## Public subpath exports
 

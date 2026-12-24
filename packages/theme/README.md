@@ -15,7 +15,7 @@ only want theming.
 
 - **No flicker:** a small inline `<head>` script sets the `dark` class on `<html>` before the first paint.
 - **Remembers the choice** in a cookie (`__is_dark_key__`, 1 year). On the first visit it follows `prefers-color-scheme`.
-- **Stays in sync** after client-side navigation (`pushState` / `replaceState` / back).
+- **Stays in sync** after client-side navigation (`pushState` / `replaceState` / back), including pages the browser restores from its back/forward cache. The toggle's `aria-label` follows the theme too.
 - **Ready-made toggle:** an animated sun/moon `ThemeSwitcher` button styled with Tailwind, plus an unstyled `ThemeSwitcherButton` for your own design.
 - **Zero runtime dependencies**, tree-shakeable subpath exports.
 

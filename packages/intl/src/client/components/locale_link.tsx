@@ -36,6 +36,9 @@ function LocaleLinkComponent(
  * Renders inside a `Suspense` boundary; falls back to a disabled `<a>`
  * (`pointer-events-none`) while resolving.
  *
+ * On tap it saves the locale and refreshes the cached locale redirects that
+ * lead to another one. Requires `IntlHelperScript` in the layout.
+ *
  * @param locale Required. The locale to link to (e.g. `"de"`), prepended to
  *   `href` regardless of the current locale.
  *
