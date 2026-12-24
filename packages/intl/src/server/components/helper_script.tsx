@@ -1,5 +1,6 @@
 import { localeCookieName } from "../../config/cookie_key.js";
 import config from "../../config/intl_config.js";
+import { recordRedirectScript } from "../../general/locale_redirects.js";
 
 /**
  * Server component exported as `IntlHelperScript` from
@@ -53,6 +54,8 @@ export default function HelperScript({
 
                     const locale = getCookie('${localeCookieName}');
 
+                    ${recordRedirectScript(config.locales, config.defaultLocale)}
+
                     const { pathname, search, hash } = window.location;
                     if (search && search.indexOf('_stale_reload=') > -1) {
                         try {
@@ -62,7 +65,7 @@ export default function HelperScript({
                         } catch (e) {}
                     }
 
-                    if (locale && locale !== '${config.defaultLocale}' && !pathname.startsWith(\`/\${locale}\`)) {
+                    if (locale && locale !== '${config.defaultLocale}' && !${JSON.stringify(config.locales)}.includes(pathname.split('/')[1])) {
                         const newPath = \`/\${locale}\${pathname === '/' ? '' : pathname}\${search}\${hash}\`;
                         try {
                             window.location.href = newPath;

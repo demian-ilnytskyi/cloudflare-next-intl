@@ -19,12 +19,9 @@ export default function usePathname(): string {
         return '/';
     }
 
-    const path = pathname.replace(`/${locale}`, '');
-    if (path) {
-        return path;
-    } else {
-        return '/';
-    }
+    const prefix = `/${locale}`;
+    if (pathname === prefix) return '/';
+    return pathname.startsWith(`${prefix}/`) ? pathname.slice(prefix.length) : pathname;
 }
 
 export { usePathname };

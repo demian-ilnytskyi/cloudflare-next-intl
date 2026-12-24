@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server.js';
 import { languageDetecotr } from '../server/functions/get_user_locale.js';
 import type { CookieAttributes, MiddlewareCustomHandler } from '../types/types.js';
 import config from './intl_config.js';
-import { countryCookieKey, isBotCookieKey, localeCookieName, timezoneCookieKey } from './cookie_key.js';
+import { countryCookieKey, isBotCookieKey, localeCookieName, localeRedirectCookiePrefix, timezoneCookieKey } from './cookie_key.js';
 import { cache } from 'react';
 import reportIntlError from '../general/report_intl_error.js';
 import type * as UserAgentModule from 'next/dist/server/web/spec-extension/user-agent';
@@ -50,6 +50,14 @@ function getFirstHeaderValue(headers: Headers, names: readonly string[]): string
         if (value) return value;
     }
     return undefined;
+}
+
+// Tabs redirected at the same moment must not overwrite each other's cookie;
+// they live for a minute, just until the opened page has read them.
+function getRedirectCookieName(target: string): string {
+    let hash = 0;
+    for (let i = 0; i < target.length; i++) hash = (hash * 31 + target.charCodeAt(i)) % 65521;
+    return `${localeRedirectCookiePrefix}${hash}`;
 }
 
 export function createIntlMiddleware(middlewareOptions?: {
@@ -157,8 +165,12 @@ export function createIntlMiddleware(middlewareOptions?: {
                 }
             }
 
+            // A late fetch or server action from the page being left must not undo
+            // the locale the visitor has just picked in the switcher.
+            const isBackgroundRequest = request.method === 'POST' || request.method === 'HEAD'
+                || request.headers.get('sec-fetch-dest') === 'empty';
             if (!existingLocaleCookie ||
-                existingLocaleCookie !== effectiveLocaleForRequest) {
+                (existingLocaleCookie !== effectiveLocaleForRequest && !isBackgroundRequest)) {
 
                 response.cookies.set(localeCookieName, effectiveLocaleForRequest, defaultCookieOption);
 
@@ -170,6 +182,15 @@ export function createIntlMiddleware(middlewareOptions?: {
                         httpOnly: true,
                     });
                 }
+            }
+
+            const redirectTarget = redirectUrl && redirectUrl.pathname + redirectUrl.search;
+            if (redirectTarget && redirectTarget.length < 1000 && !request.headers.get('rsc')) {
+                response.cookies.set(getRedirectCookieName(redirectTarget), redirectTarget, {
+                    ...defaultCookieOption,
+                    maxAge: 60,
+                    sameSite: 'lax',
+                });
             }
 
             response.headers.set('Content-Language', effectiveLocaleForRequest);

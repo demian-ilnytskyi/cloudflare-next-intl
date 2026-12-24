@@ -3,6 +3,15 @@
 All notable changes to this package are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.2] - 2026-12-25
+
+### Fixed
+
+- `<LocaleLink>` could appear to do nothing: a browser that had cached the `/about` -> `/en/about` redirect replayed it after the visitor picked the default locale. The middleware now names each redirect in a one-minute `__locale_redirect_*` cookie, `IntlHelperScript` remembers it, and `<LocaleLink>` refetches only those addresses (and the page being opened) with `cache: 'reload'`. Nothing else in the cache is touched.
+- A late `fetch`, server action or `HEAD` from the page being left no longer switches the locale cookie back.
+- `usePathname` only strips the locale when it is the whole first segment (`/articles/ukraine` no longer loses `/uk`).
+- `IntlHelperScript` no longer adds a second locale prefix (`/en/uk/about`), and no longer mistakes `/energy` for an `/en` page.
+
 ## [0.2.1] - 2026-10-26
 
 ### Fixed

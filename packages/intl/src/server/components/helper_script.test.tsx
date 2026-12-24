@@ -83,6 +83,27 @@ describe('HelperScript', () => {
         expect(locationMock.href).toBe('/de/about?tab=1#info');
     });
 
+    it.each(['/en/about', '/de/about'])('does not add a second locale prefix to %s', (pathname) => {
+        const { container } = render(<HelperScript />);
+        const scriptContent = container.querySelector('#intl-app-state-checker')?.textContent ?? '';
+        document.cookie = '__user_locale_key__=de; path=/';
+        const href = `https://example.com${pathname}`;
+        const locationMock = { pathname, search: '', hash: '', href };
+        Object.defineProperty(window, 'location', { value: locationMock, writable: true, configurable: true });
+        new Function(scriptContent)();
+        expect(locationMock.href).toBe(href);
+    });
+
+    it('redirects a path that only starts with the locale letters', () => {
+        const { container } = render(<HelperScript />);
+        const scriptContent = container.querySelector('#intl-app-state-checker')?.textContent ?? '';
+        document.cookie = '__user_locale_key__=de; path=/';
+        const locationMock = { pathname: '/demo', search: '', hash: '', href: 'https://example.com/demo' };
+        Object.defineProperty(window, 'location', { value: locationMock, writable: true, configurable: true });
+        new Function(scriptContent)();
+        expect(locationMock.href).toBe('/de/demo');
+    });
+
     it('cleans up _stale_reload search param if present', () => {
         const { container } = render(<HelperScript />);
         const script = container.querySelector('#intl-app-state-checker');

@@ -3,12 +3,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextResponse } from 'next/server';
 import { createIntlMiddleware, type IntlMiddlewareHook } from './create_intl_middleware.js';
 import { makeTestRequest as makeRequest } from '../test_utils/mock_next_server.js';
-import { localeCookieName } from './cookie_key.js';
+import { localeCookieName, localeRedirectCookiePrefix } from './cookie_key.js';
 import reportIntlError from '../general/report_intl_error.js';
 
 vi.mock('../general/report_intl_error.js', () => ({
     default: vi.fn(),
 }));
+
+const redirectCookies = (res: NextResponse) => res.cookies.getAll().filter(({ name }) => name.startsWith(localeRedirectCookiePrefix));
 
 describe('createIntlMiddleware', () => {
     beforeEach(() => {
@@ -40,6 +42,61 @@ describe('createIntlMiddleware', () => {
 
         expect(res.status).toBe(307);
         expect(hookSpy).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['https://example.com/x?a=1', '/de/x?a=1'],
+        ['https://example.com/', '/de'],
+    ])('names the redirect target of %s in a readable cookie', async (url, target) => {
+        const res = await createIntlMiddleware()(makeRequest(url, { headers: { 'accept-language': 'de' } }));
+        expect(redirectCookies(res).map(({ value }) => value)).toEqual([target]);
+    });
+
+    it.each([
+        ['a page that is not redirected', 'https://example.com/de/x', {}],
+        ['a client-side navigation request', 'https://example.com/x', { rsc: '1' }],
+        ['an address too long for a cookie', `https://example.com/x?a=${'a'.repeat(2000)}`, {}],
+    ])('sets no redirect cookie for %s', async (_name, url, headers) => {
+        const res = await createIntlMiddleware()(makeRequest(url, { headers: { 'accept-language': 'de', ...headers } }));
+        expect(redirectCookies(res)).toEqual([]);
+    });
+
+    it.each([
+        ['POST', undefined],
+        ['HEAD', undefined],
+        ['GET', 'de'],
+    ])('a %s from a page in the old locale sets the locale cookie to %s', async (method, expected) => {
+        const req = makeRequest('https://example.com/de/x', { cookies: { [localeCookieName]: 'en' } });
+        Object.defineProperty(req, 'method', { value: method });
+        const res = await createIntlMiddleware()(req);
+        expect(res.cookies.get(localeCookieName)?.value).toBe(expected);
+    });
+
+    it.each([
+        ['empty', undefined],
+        ['document', 'de'],
+    ])('a GET with Sec-Fetch-Dest: %s from a page in the old locale sets the locale cookie to %s', async (dest, expected) => {
+        const res = await createIntlMiddleware()(makeRequest('https://example.com/de/x', {
+            cookies: { [localeCookieName]: 'en' },
+            headers: { 'sec-fetch-dest': dest },
+        }));
+        expect(res.cookies.get(localeCookieName)?.value).toBe(expected);
+    });
+
+    it('sets the locale cookie on a POST when there is none yet', async () => {
+        const req = makeRequest('https://example.com/de/x');
+        Object.defineProperty(req, 'method', { value: 'POST' });
+        const res = await createIntlMiddleware()(req);
+        expect(res.cookies.get(localeCookieName)?.value).toBe('de');
+    });
+
+    it('gives simultaneous redirects different cookies', async () => {
+        const names = new Set<string>();
+        for (let i = 0; i < 50; i++) {
+            const res = await createIntlMiddleware()(makeRequest(`https://example.com/p${i}`, { headers: { 'accept-language': 'de' } }));
+            names.add(redirectCookies(res)[0]!.name);
+        }
+        expect(names.size).toBe(50);
     });
 
     it('returns afterResponse result', async () => {

@@ -31,6 +31,13 @@ describe('usePathname (locale-stripped)', () => {
         expect(result.current).toBe('/');
     });
 
+    it.each(['/articles/details', '/demo'])('keeps %s, which only contains the locale letters', async (path) => {
+        const { usePathname: nextUsePathname } = await import('next/navigation');
+        vi.mocked(nextUsePathname).mockReturnValue(path);
+        const { result } = renderHook(() => usePathname(), { wrapper });
+        expect(result.current).toBe(path);
+    });
+
     it('returns "/" safely when nextUsePathname returns null or undefined', async () => {
         const { usePathname: nextUsePathname } = await import('next/navigation');
         vi.mocked(nextUsePathname).mockReturnValue(null as unknown as string);
