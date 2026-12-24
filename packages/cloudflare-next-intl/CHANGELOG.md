@@ -3,6 +3,14 @@
 All notable changes to this package are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.16.2] - 2026-12-25
+
+### Fixed
+
+- Requires `cloudflare-next-intl-intl` 0.2.2: `LocaleLink` refreshes the browser-cached locale redirects that lead to another locale, so switching the language works when redirects are cached.
+- Requires `cloudflare-next-intl-errors` 0.1.2: stale deploy recovery does not reload a page the visitor is already leaving.
+- Requires `cloudflare-next-intl-theme` 0.1.1: the theme and the toggle label stay in sync when the browser restores a page from its back/forward cache.
+
 ## [0.16.0] - 2026-11-07
 
 ### Added
