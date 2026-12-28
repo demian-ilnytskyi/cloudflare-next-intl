@@ -3,7 +3,7 @@
 All notable changes to this package are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [0.17.0] - 2026-12-28
+## [0.16.3] - 2026-12-28
 
 ### Added
 
