@@ -3,6 +3,14 @@
 All notable changes to this package are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.16.5] - 2026-12-28
+
+### Changed
+
+- `staticNotFound`: the saved 404 page is sent as it is instead of being copied chunk by chunk in JavaScript, so a 404 costs about as much CPU as a cached page.
+- `staticNotFound` saves one 404 page per locale, so `/en/nope` is answered in English even when English is not the default locale. Routes with `dynamicParams = false` use the saved page for unknown params instead of rendering it.
+- `vinextStartupWarmup` also warms up the 404 answer when `staticNotFound` is on.
+
 ## [0.16.4] - 2026-12-28
 
 ### Added

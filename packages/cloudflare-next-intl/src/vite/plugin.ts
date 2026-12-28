@@ -195,7 +195,9 @@ export interface CloudflareNextIntlOptions extends LocaleFilePluginOptions {
      * files. Middleware, `redirects` and `rewrites` still run first, and no wrangler
      * setting has to change. If the page cannot be rendered at build time, or vinext
      * changed, the build prints a warning and the Worker renders the page as before.
-     * `notFound()` inside a page is not affected.
+     * Every locale from `messages/` gets its own page. Routes with
+     * `dynamicParams = false` use it for unknown params too. `notFound()` inside a
+     * page is not affected.
      * @default false
      */
     staticNotFound?: boolean;

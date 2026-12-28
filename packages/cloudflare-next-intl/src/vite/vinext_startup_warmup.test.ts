@@ -2,11 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { existsSync, rmSync } from "node:fs";
 import type { Plugin, ResolvedConfig } from "vite";
 import { createVinextProject, readVinextFixture, writeProjectFile } from "../test_utils/vinext_fixture.js";
+import { staticNotFoundPlugin } from "./static_not_found_plugin.js";
 import { vinextFastStaticHitPlugin } from "./vinext_fast_static_hit.js";
 import { injectVinextStartupWarmup, isolateWarmupInitialization, vinextStartupWarmupPlugin, type VinextStartupWarmupOptions } from "./vinext_startup_warmup.js";
 
 const ENTRY = readVinextFixture("app-router-entry.js");
-const OPTIONS = { paths: ["/"], origin: "https://localhost", kvBinding: "VINEXT_KV_CACHE", rounds: 8 };
+const OPTIONS = { paths: ["/"], origin: "https://localhost", kvBinding: "VINEXT_KV_CACHE", rounds: 8, notFound: false };
 const ENTRY_ID = "/app/node_modules/vinext/dist/server/app-router-entry.js";
 
 type ConfigHook = (config: Partial<ResolvedConfig>) => void;
@@ -44,7 +45,14 @@ describe("vinextStartupWarmupPlugin", () => {
 
     it("passes custom options", () => {
         const options = { paths: ["/blog"], origin: "https://example.com", kvBinding: "CACHE", rounds: 3 };
-        expect(configure(root, options)(ENTRY, ENTRY_ID)?.code).toContain(JSON.stringify(options));
+        expect(configure(root, options)(ENTRY, ENTRY_ID)?.code).toContain(JSON.stringify({ ...options, notFound: false }));
+    });
+
+    it("warms the 404 page only when it is a ready file", () => {
+        const plugins = [vinextFastStaticHitPlugin(), ...staticNotFoundPlugin(), vinextStartupWarmupPlugin()];
+        const [fastStaticHit, , , warmup] = plugins;
+        for (const plugin of [fastStaticHit, warmup]) (plugin.configResolved as unknown as ConfigHook)({ root, plugins });
+        expect((warmup.transform as unknown as TransformHook)(ENTRY, ENTRY_ID)?.code).toContain('"notFound":true');
     });
 
     it("ignores other files", () => {

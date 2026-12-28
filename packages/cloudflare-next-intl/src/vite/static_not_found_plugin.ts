@@ -2,41 +2,93 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
+import { resolveVinextFastStaticHitFile } from "./vinext_fast_static_hit.js";
 import { NOT_FOUND_FILE, renderNotFoundPage } from "./static_not_found_page.js";
+import { NOT_FOUND_LOCALE_HEADER } from "./static_not_found_runtime.js";
+import { readMessageLocales } from "./worker_route_rules.js";
 
-const PLUGIN_NAME = "cfni:static-not-found";
+export const STATIC_NOT_FOUND_PLUGIN = "cfni:static-not-found";
 const MARKER = "__cfniReadStaticNotFoundPage";
 
 // The whole block is matched, so the names used by the patch are known to exist.
 const RENDER_BLOCK = /\n\t\tconst renderedNotFoundResponse = await traceAppPageRender\("\/404", "render", \(\) => options\.renderNotFound\(\{\n\t\t\tisRscRequest,\n\t\t\tmiddlewareContext,\n\t\t\trequest,\n\t\t\troute: null,\n\t\t\tscriptNonce\n\t\t\}\)\);\n\t\tif \(renderedNotFoundResponse\) return withUnmatchedRouteCacheControl\(renderedNotFoundResponse\);\n\t\toptions\.clearRequestContext\(\);\n\t\tconst headers = new Headers\(\);\n\t\tmergeMiddlewareResponseHeaders\(headers, middlewareContext\.headers\);\n/;
 
+const DYNAMIC_PARAMS_BLOCK = /const renderedNotFound = (await options\.renderHttpAccessFallbackPage\(404, \{ matchedParams: options\.params \}, options\.middlewareContext\));/;
+
+// Marked bodies are sent as they are. Others are copied chunk by chunk in
+// JavaScript, which costs more CPU than the rest of the request.
+const BUFFERED_RESPONSE = "./fully-buffered-response.js";
+const MIDDLEWARE_HEADERS_IMPORT = /^import \{[^}]*\bmergeMiddlewareResponseHeaders\b[^}]*\} from /m;
+
+const RESPONSE_HELPER = `
+const __cfniReadyResponses = new WeakSet();
+function __cfniNotFoundResponse(page, middlewareContext) {
+	const headers = new Headers({ "Content-Type": "text/html; charset=utf-8" });
+	mergeMiddlewareResponseHeaders(headers, middlewareContext.headers);
+	const response = __cfniMarkFullyBufferedBody(new Response(page, { status: 404, headers }));
+	__cfniReadyResponses.add(response);
+	return response;
+}`;
+
+// Tracing the start of the response copies the body in JavaScript as well.
+const TRACED_RESPONSE = "return options.isRscRequest ? response : traceResponseStart(response);";
+
 const STATIC_RESPONSE = `
-		const staticNotFoundPage = isRscRequest || scriptNonce ? null : await ${MARKER}(__cfniAssetsEnv);
+		const staticNotFoundPage = isRscRequest || scriptNonce ? null : await ${MARKER}(__cfniAssetsEnv, cleanPathname, __cfniLocales);
 		if (staticNotFoundPage) {
 			options.clearRequestContext();
-			const staticHeaders = new Headers({ "Content-Type": "text/html; charset=utf-8" });
-			mergeMiddlewareResponseHeaders(staticHeaders, middlewareContext.headers);
-			return withUnmatchedRouteCacheControl(new Response(staticNotFoundPage, { status: 404, headers: staticHeaders }));
+			return withUnmatchedRouteCacheControl(__cfniNotFoundResponse(staticNotFoundPage, middlewareContext));
+		}
+		const notFoundLocale = process.env.VINEXT_PRERENDER === "1" ? request.headers.get("${NOT_FOUND_LOCALE_HEADER}") : null;
+		if (notFoundLocale) {
+			const localeMatch = await __cfniUseNotFoundLocale(notFoundLocale) ? options.matchRoute("/" + notFoundLocale) : null;
+			if (!localeMatch) return new Response(null, { status: 204 });
+			await options.ensureRouteLoaded?.(localeMatch.route);
+			return await options.renderNotFound({ isRscRequest, matchedParams: localeMatch.params, middlewareContext, request, route: localeMatch.route, scriptNonce }) ?? new Response(null, { status: 204 });
 		}`;
 
+const STATIC_DYNAMIC_PARAMS = `const staticNotFoundPage = options.isRscRequest || options.scriptNonce ? null : await ${MARKER}(__cfniAssetsEnv, route, options.params, options.rootNotFoundModule, __cfniLocales);
+			if (staticNotFoundPage) options.clearRequestContext();
+			const renderedNotFound = staticNotFoundPage ? __cfniNotFoundResponse(staticNotFoundPage, options.middlewareContext) : $1;`;
+
 function warnSkipped(reason: string): void {
-    console.warn(`${PLUGIN_NAME}: ${reason} — unknown pages are rendered by the Worker as before.`);
+    console.warn(`${STATIC_NOT_FOUND_PLUGIN}: ${reason} — unknown pages are rendered by the Worker as before.`);
 }
 
-export function isVinextRscHandlerFile(id: string): boolean {
-    return id.split("?")[0].replace(/\\/g, "/").endsWith("/vinext/dist/server/app-rsc-handler.js");
+function isVinextFile(id: string, file: string): boolean {
+    return id.split("?")[0].replace(/\\/g, "/").endsWith(`/vinext/dist/server/${file}`);
 }
 
-/** Returns `null` when vinext no longer renders its 404 page the way this expects. */
-export function patchStaticNotFound(code: string): string | null {
+function patch(code: string, block: RegExp, replacement: string, imports: string, locales: readonly string[]): string | null {
     if (code.includes(MARKER)) return code;
-    if (!RENDER_BLOCK.test(code)) return null;
+    if (!block.test(code) || !MIDDLEWARE_HEADERS_IMPORT.test(code)) return null;
     const runtime = resolve(dirname(fileURLToPath(import.meta.url)), "static_not_found_runtime.js").replace(/\\/g, "/");
     return [
         'import { env as __cfniAssetsEnv } from "cloudflare:workers";',
-        `import { readStaticNotFoundPage as ${MARKER} } from ${JSON.stringify(runtime)};`,
-        code.replace(RENDER_BLOCK, (block) => `${STATIC_RESPONSE}${block}`),
+        `import { markFullyBufferedBody as __cfniMarkFullyBufferedBody } from ${JSON.stringify(BUFFERED_RESPONSE)};`,
+        `import { ${imports} } from ${JSON.stringify(runtime)};`,
+        `const __cfniLocales = ${JSON.stringify(locales)};${RESPONSE_HELPER}`,
+        code.replace(block, replacement),
     ].join("\n");
+}
+
+/** Returns `null` when vinext no longer renders its 404 page the way this expects. */
+export function patchStaticNotFound(code: string, locales: readonly string[] = []): string | null {
+    if (!code.includes(`from "${BUFFERED_RESPONSE}"`)) return null;
+    return patch(code, RENDER_BLOCK, `${STATIC_RESPONSE}$&`, `readUnmatchedNotFoundPage as ${MARKER}, useNotFoundLocale as __cfniUseNotFoundLocale`, locales);
+}
+
+/** The same for routes with `dynamicParams = false` that get unknown params. */
+export function patchDynamicParamsNotFound(code: string, locales: readonly string[] = []): string | null {
+    if (!code.includes(MARKER) && !code.includes(TRACED_RESPONSE)) return null;
+    return patch(code, DYNAMIC_PARAMS_BLOCK, STATIC_DYNAMIC_PARAMS, `readRouteNotFoundPage as ${MARKER}`, locales)
+        ?.replace(TRACED_RESPONSE, `return __cfniReadyResponses.has(response) ? response : ${TRACED_RESPONSE.slice("return ".length)}`) ?? null;
+}
+
+/** True when unknown paths will be answered without rendering the 404 page. */
+export function canPatchStaticNotFound(root: string): boolean {
+    const file = resolveVinextFastStaticHitFile(root, "rscHandler");
+    return file !== null && patchStaticNotFound(readFileSync(file, "utf8")) !== null;
 }
 
 /**
@@ -46,23 +98,28 @@ export function patchStaticNotFound(code: string): string | null {
  */
 export function staticNotFoundPlugin(): Plugin[] {
     let patched = false;
+    let locales: string[] = [];
     const patchPlugin: Plugin = {
-        name: PLUGIN_NAME,
+        name: STATIC_NOT_FOUND_PLUGIN,
         enforce: "pre",
         apply: "build",
+        configResolved(config) {
+            locales = readMessageLocales(config.root);
+        },
         transform(code, id) {
-            if (!isVinextRscHandlerFile(id)) return;
-            const result = patchStaticNotFound(code);
+            const isHandler = isVinextFile(id, "app-rsc-handler.js");
+            if (!isHandler && !isVinextFile(id, "app-page-dispatch.js")) return;
+            const result = (isHandler ? patchStaticNotFound : patchDynamicParamsNotFound)(code, locales);
             if (result === null) {
                 warnSkipped(`${id} no longer has the expected shape, this vinext version may have changed`);
                 return;
             }
-            patched = true;
+            if (isHandler) patched = true;
             return { code: result, map: null };
         },
     };
     const renderPlugin: Plugin = {
-        name: `${PLUGIN_NAME}-page`,
+        name: `${STATIC_NOT_FOUND_PLUGIN}-page`,
         apply: "build",
         // vinext writes the last files of the server bundle in its own `buildApp`
         // hooks, so this one has to come after them.
@@ -90,8 +147,8 @@ export function staticNotFoundPlugin(): Plugin[] {
                     return;
                 }
                 try {
-                    await renderNotFoundPage({ root, serverDir, assetsDir: resolve(serverDir, assets.directory), vars });
-                    logger.info(`[${PLUGIN_NAME}] unknown pages are answered with ${NOT_FOUND_FILE}`);
+                    await renderNotFoundPage({ root, serverDir, assetsDir: resolve(serverDir, assets.directory), vars, locales });
+                    logger.info(`[${STATIC_NOT_FOUND_PLUGIN}] unknown pages are answered with ${NOT_FOUND_FILE}`);
                 } catch (error) {
                     warnSkipped(`${NOT_FOUND_FILE} was not created: ${(error as Error).message}`);
                 }

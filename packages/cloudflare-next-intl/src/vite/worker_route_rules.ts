@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, type Dirent } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 export const MAX_WORKER_ROUTE_RULES = 100;
 export const MAX_WORKER_ROUTE_RULE_LENGTH = 100;
@@ -10,6 +10,13 @@ export interface WorkerRoute {
     kind: "page" | "handler" | "config";
     /** The page has `dynamicParams = false`: only its prerendered paths exist. */
     closed?: boolean;
+}
+
+/** Locales of the app: the names of its `messages/*.json` files. */
+export function readMessageLocales(root: string, messagesDir = "messages"): string[] {
+    const directory = resolve(root, messagesDir);
+    if (!existsSync(directory)) return [];
+    return readdirSync(directory).filter((file) => file.endsWith(".json")).map((file) => file.slice(0, -5)).sort();
 }
 
 export interface WorkerRouteRulesInput {

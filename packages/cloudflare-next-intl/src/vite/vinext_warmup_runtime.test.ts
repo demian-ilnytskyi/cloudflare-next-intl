@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VINEXT_PAGE_FRAME_MAGIC, VINEXT_WARMUP_FLAG, withVinextStartupWarmup, type VinextWorkerApp } from "./vinext_warmup_runtime.js";
 
-const OPTIONS = { paths: ["/", "/blog"], origin: "https://localhost", kvBinding: "KV", rounds: 2 };
+const OPTIONS = { paths: ["/", "/blog"], origin: "https://localhost", kvBinding: "KV", rounds: 2, notFound: false };
 const NativeResponse = globalThis.Response;
 const flag = (): unknown => (globalThis as unknown as Record<string, unknown>)[VINEXT_WARMUP_FLAG];
 const settle = (): Promise<void> => new Promise((done) => { setTimeout(done, 5); });
@@ -46,6 +46,24 @@ describe("withVinextStartupWarmup", () => {
         expect(wrapped.extra).toBe(1);
         expect(await (await visit(wrapped)).text()).toBe("page");
         expect(envs[4]).toEqual({ KV: kv, real: true });
+        expect(warn).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["warms the ready 404 page after the pages", () => Promise.resolve(new NativeResponse(null, { status: 404 })), 2],
+        ["stops when middleware redirects unknown paths", () => Promise.resolve(new NativeResponse(null, { status: 307 })), 1],
+        ["ignores an error of an unknown path", () => Promise.reject(new Error("fetch is not allowed")), 1],
+    ])("%s", async (_name, answer, visits) => {
+        const seen: string[] = [];
+        const app = { fetch: (request: Request, env: Record<string, unknown>) => {
+            const { pathname } = new URL(request.url);
+            if (!env.real) seen.push(pathname);
+            return env.real || pathname === "/" ? Promise.resolve(hit()) : answer();
+        } };
+        const wrapped = withVinextStartupWarmup(app, { KV: kv }, { ...OPTIONS, paths: ["/"], notFound: true });
+        await settle();
+        expect(seen).toEqual(["/", "/", ...Array<string>(visits).fill("/__cfni-warmup-not-found")]);
+        await visit(wrapped);
         expect(warn).not.toHaveBeenCalled();
     });
 

@@ -2,6 +2,7 @@ import type { Plugin } from "vite";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { canPatchStaticNotFound, STATIC_NOT_FOUND_PLUGIN } from "./static_not_found_plugin.js";
 import { VINEXT_FAST_STATIC_HIT_PLUGIN, type VinextFastStaticHitPluginApi } from "./vinext_fast_static_hit.js";
 import { VINEXT_WARMUP_FLAG, type VinextWarmupRuntimeOptions } from "./vinext_warmup_runtime.js";
 
@@ -93,6 +94,7 @@ export function vinextStartupWarmupPlugin(options: VinextStartupWarmupOptions = 
         origin: options.origin ?? "https://localhost",
         kvBinding: options.kvBinding ?? "VINEXT_KV_CACHE",
         rounds: options.rounds ?? 8,
+        notFound: false,
     };
     let active = false;
 
@@ -111,6 +113,7 @@ export function vinextStartupWarmupPlugin(options: VinextStartupWarmupOptions = 
                 warnSkipped(problem);
                 return;
             }
+            runtimeOptions.notFound = config.plugins.some((plugin) => plugin.name === STATIC_NOT_FOUND_PLUGIN) && canPatchStaticNotFound(config.root);
             active = true;
         },
         transform(code, id) {

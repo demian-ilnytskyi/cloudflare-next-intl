@@ -1,10 +1,11 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { Plugin } from "vite";
 import {
     buildWorkerRouteRules,
     configSourceToRoutes,
     listAssetFiles,
+    readMessageLocales,
     scanAppRoutes,
     scanPagesRoutes,
     type WorkerRoute,
@@ -125,10 +126,7 @@ function firstExisting(root: string, candidates: readonly string[]): string | un
 }
 
 export function collectWorkerRoutes(root: string, options: AutoWorkerRoutesPluginOptions = {}): Pick<WorkerRoutesManifest, "routes" | "locales"> {
-    const messagesDir = resolve(root, options.messagesDir ?? "messages");
-    const locales = existsSync(messagesDir)
-        ? readdirSync(messagesDir).filter((file) => file.endsWith(".json")).map((file) => file.slice(0, -5)).sort()
-        : [];
+    const locales = readMessageLocales(root, options.messagesDir);
     const appDir = firstExisting(root, options.appDir ? [options.appDir] : ["src/app", "app"]);
     const pagesDir = firstExisting(root, ["src/pages", "pages"]);
     return {

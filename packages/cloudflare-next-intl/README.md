@@ -399,9 +399,10 @@ With `"404-page"` Cloudflare also answers missing files under `/_next/static/` w
 `staticNotFound: true` (off by default) renders your 404 page once at the end of `vite build` and saves it as `404.html` in the published files. The Worker then answers unknown paths with that file instead of rendering the page for every request.
 
 - Middleware, `redirects`, `rewrites` and response headers work as before. No wrangler setting is needed; the assets binding must be called `ASSETS`.
-- The saved page is the one an unknown path gets without cookies, in the default locale. Do not use it if your 404 page shows data that depends on the visitor or changes between deploys.
-- Your own `public/404.html` is used when it exists.
-- `notFound()` called inside a page is still rendered by that page.
+- Every locale from `messages/*.json` gets its own page, `<locale>/404.html`, made from `[locale]/not-found`. `404.html` is used for the rest. Do not use it if your 404 page shows data that depends on the visitor or changes between deploys.
+- Your own `public/404.html` is used for every locale when it exists.
+- A route with `export const dynamicParams = false` uses the saved page too when its params are not in `generateStaticParams`, unless it has a `not-found` file of its own below `[locale]`.
+- `notFound()` called inside a page is still rendered by that page, which costs as much CPU as a new page. When the address alone tells that there is no page, answer it in the middleware: ``intlMiddleware(request, { middlewareHandler: async (locale) => isMissing(request) ? NextResponse.rewrite(new URL(`/${locale}/404`, request.url)) : undefined })``.
 - If the page cannot be rendered at build time, or vinext changed, the build prints a warning and the Worker renders the page as before.
 
 ##### Lower CPU for cached pages on Workers (`vinextFastStaticHit`, `vinextStartupWarmup`)

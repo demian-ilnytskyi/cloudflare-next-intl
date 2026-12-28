@@ -6,6 +6,8 @@ export interface VinextWarmupRuntimeOptions {
     origin: string;
     kvBinding: string;
     rounds: number;
+    /** Also warm up the ready 404 page of `staticNotFound`. */
+    notFound: boolean;
 }
 
 type WorkerEnv = Record<string, unknown>;
@@ -15,6 +17,8 @@ export interface VinextWorkerApp {
 }
 
 type KvMethod = (...args: unknown[]) => unknown;
+
+const NOT_FOUND_PATH = "/__cfni-warmup-not-found";
 
 const WARMUP_HEADERS = {
     accept: "text/html",
@@ -120,10 +124,11 @@ export function withVinextStartupWarmup<App extends VinextWorkerApp>(
     const run = async (): Promise<void> => {
         const warmupEnv = { ...env, [options.kvBinding]: warmupKv };
         const ctx = { waitUntil: ignore, passThroughOnException: ignore };
+        const visit = (path: string): Promise<Response> =>
+            app.fetch(new Request(new URL(path, options.origin), { headers: WARMUP_HEADERS }), warmupEnv, ctx);
         for (let round = 0; round < options.rounds; round++) {
             for (const path of options.paths) {
-                const request = new Request(new URL(path, options.origin), { headers: WARMUP_HEADERS });
-                const response = await app.fetch(request, warmupEnv, ctx);
+                const response = await visit(path);
                 if (!warming) return;
                 const cacheState = response.headers.get("x-vinext-cache");
                 if (response.status !== 200 || cacheState !== "HIT") {
@@ -133,6 +138,12 @@ export function withVinextStartupWarmup<App extends VinextWorkerApp>(
             }
         }
         problem = null;
+        if (!options.notFound) return;
+        // Middleware may answer unknown paths differently, so this part is optional.
+        for (let round = 0; round < options.rounds && warming; round++) {
+            const response = await visit(NOT_FOUND_PATH).catch(ignore);
+            if (response?.status !== 404) return;
+        }
     };
 
     flags[VINEXT_WARMUP_FLAG] = true;
