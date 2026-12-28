@@ -364,6 +364,7 @@ export default defineConfig({
             experimentalRouteLoadingFixes: true,  // ⚠️ DANGER: Unified switch enabling both vinextRouteWiringFix and SSG on loading.* (default: true)
             autoWorkerRoutes: false,              // Fill assets.run_worker_first in the generated wrangler.json (default: false, or options object)
             vinextFastStaticHit: false,           // Serve cached static pages from KV before the page's modules load (default: false)
+            staticNotFound: false,                // Answer unknown paths with a 404 page saved at build time (default: false)
             vinextStartupWarmup: false,           // Run that path while the Worker starts; needs vinextFastStaticHit (default: false, or options object)
             lucideOptimizer: true,                // Auto-optimize lucide-react deep imports and normalize next/*.js (default: true, or options object)
         }),
@@ -391,6 +392,18 @@ applyWorkerRoutes();
 
 Paths that only your middleware knows go into `autoWorkerRoutes: { include: ["/go/*"] }`. The build fails when the list does not fit Cloudflare's limits (100 rules, 100 characters each). `basePath` is not supported: the build prints a warning and leaves the config as it is.
 
+With `"404-page"` Cloudflare also answers missing files under `/_next/static/` with your 404 page and with the `Cache-Control` that `_headers` sets for that folder. If that is `immutable`, a browser can keep the 404 of a chunk it asked for in the middle of a deploy. `staticNotFound` below does not have this problem.
+
+##### Ready 404 page (`staticNotFound`)
+
+`staticNotFound: true` (off by default) renders your 404 page once at the end of `vite build` and saves it as `404.html` in the published files. The Worker then answers unknown paths with that file instead of rendering the page for every request.
+
+- Middleware, `redirects`, `rewrites` and response headers work as before. No wrangler setting is needed; the assets binding must be called `ASSETS`.
+- The saved page is the one an unknown path gets without cookies, in the default locale. Do not use it if your 404 page shows data that depends on the visitor or changes between deploys.
+- Your own `public/404.html` is used when it exists.
+- `notFound()` called inside a page is still rendered by that page.
+- If the page cannot be rendered at build time, or vinext changed, the build prints a warning and the Worker renders the page as before.
+
 ##### Lower CPU for cached pages on Workers (`vinextFastStaticHit`, `vinextStartupWarmup`)
 
 Both are **off by default** and need vinext's `kvDataAdapter`:
@@ -406,10 +419,10 @@ cloudflareNextIntl({
 - `vinextStartupWarmup` runs the same path against an in-memory page while the Worker starts, so the first request on a cold isolate is cheaper. `paths` must be static pages that answer 200 without a redirect.
 - Neither lowers the cost of rendering a page that is not in the cache yet.
 - **Upgrading vinext:** the fix is applied only to verified releases (vinext 1.3.0 with `@vinext/cloudflare` 1.2.0). With any other cache code the build prints a warning and vinext runs unpatched.
-- The warm-up runs your middleware outside a request, where Workers forbid `fetch()`, timers and random values. It is skipped when the app has an `instrumentation` file. If it fails, the first request logs a warning and is served normally. Do not enable it if your middleware caches a failed initialisation in module scope.
+- The warm-up runs your middleware outside a request, where Workers forbid `fetch()`, timers and random values. With an `instrumentation` file the app's modules are loaded during the warm-up too, so run the built Worker locally once before you deploy. It is skipped when that file has a `register` function. If it fails, the first request logs a warning and is served normally. Do not enable it if your middleware caches a failed initialisation in module scope.
 
 Individual standalone plugins are also exported if you only need a specific feature:
-`imageOptimizerPlugin` (or `imageOptimizer`), `autoImageLoaderPlugin`, `autoClientMessagesPlugin`, `autoLocaleParamsPlugin`, `layoutQueriesPlugin` (or `layoutQueriesCheck`), `firebaseAuthCheckPlugin` (or `firebaseAuthCheck`), `buildIdAsset`, `localeFilePlugin`, `userAgentStubPlugin`, `cfWorkersClientStubPlugin`, `vinextRouteWiringFixPlugin`, `autoWorkerRoutesPlugin`, `vinextFastStaticHitPlugin`, `vinextStartupWarmupPlugin`, `lucideOptimizerPlugin`.
+`imageOptimizerPlugin` (or `imageOptimizer`), `autoImageLoaderPlugin`, `autoClientMessagesPlugin`, `autoLocaleParamsPlugin`, `layoutQueriesPlugin` (or `layoutQueriesCheck`), `firebaseAuthCheckPlugin` (or `firebaseAuthCheck`), `buildIdAsset`, `localeFilePlugin`, `userAgentStubPlugin`, `cfWorkersClientStubPlugin`, `vinextRouteWiringFixPlugin`, `autoWorkerRoutesPlugin`, `staticNotFoundPlugin`, `vinextFastStaticHitPlugin`, `vinextStartupWarmupPlugin`, `lucideOptimizerPlugin`.
 
 ##### Per-Image Optimizer Settings
 

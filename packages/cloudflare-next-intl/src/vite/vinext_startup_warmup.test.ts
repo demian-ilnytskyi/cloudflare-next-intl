@@ -3,7 +3,7 @@ import { existsSync, rmSync } from "node:fs";
 import type { Plugin, ResolvedConfig } from "vite";
 import { createVinextProject, readVinextFixture, writeProjectFile } from "../test_utils/vinext_fixture.js";
 import { vinextFastStaticHitPlugin } from "./vinext_fast_static_hit.js";
-import { injectVinextStartupWarmup, vinextStartupWarmupPlugin, type VinextStartupWarmupOptions } from "./vinext_startup_warmup.js";
+import { injectVinextStartupWarmup, isolateWarmupInitialization, vinextStartupWarmupPlugin, type VinextStartupWarmupOptions } from "./vinext_startup_warmup.js";
 
 const ENTRY = readVinextFixture("app-router-entry.js");
 const OPTIONS = { paths: ["/"], origin: "https://localhost", kvBinding: "VINEXT_KV_CACHE", rounds: 8 };
@@ -65,6 +65,79 @@ describe("vinextStartupWarmupPlugin", () => {
         writeProjectFile(root, "src/instrumentation.ts", "export function register() {}");
         expect(configure(root)(ENTRY, ENTRY_ID)).toBeUndefined();
         expect(warn).toHaveBeenCalledWith(expect.stringContaining("src/instrumentation.ts"));
+    });
+
+    describe("with instrumentation that has no register", () => {
+        const INIT = "return __applicationInitialization ??= __shareIsolatePromise(__initializeApplication(), ctx);";
+        const RSC_ENTRY = `let __applicationInitialization;\nfunction __ensureInstrumentation(ctx) {\n  ${INIT}\n}`;
+        type Ensure = (ctx?: unknown) => Promise<void>;
+        const globals = globalThis as unknown as Record<string, unknown>;
+
+        function load(initialize: () => Promise<void>): Ensure {
+            const create = new Function("__initializeApplication", "__shareIsolatePromise", `${isolateWarmupInitialization(RSC_ENTRY)}\nreturn __ensureInstrumentation;`) as (a: () => Promise<void>, b: (promise: unknown) => unknown) => Ensure;
+            return create(initialize, (promise) => promise);
+        }
+
+        beforeEach(() => writeProjectFile(root, "instrumentation.ts", "export const onRequestError = report();"));
+
+        afterEach(() => {
+            delete globals.__cfniVinextWarmup;
+            delete globals.__cfniWarmupInitialization;
+        });
+
+        it("is applied when vinext loads the file in the known way", () => {
+            writeProjectFile(root, "node_modules/vinext/dist/entries/app-rsc-entry.js", INIT);
+            const transform = configure(root);
+            expect(transform(ENTRY, ENTRY_ID)?.code).toContain("__cfniWithWarmup");
+            expect(transform(RSC_ENTRY, "\0virtual:vinext-rsc-entry")?.code).toContain("__cfniWarmupInitialization");
+            expect(transform("export {}", "\0virtual:vinext-rsc-entry")).toBeUndefined();
+            expect(warn).not.toHaveBeenCalled();
+        });
+
+        it("is skipped when vinext loads it differently", () => {
+            expect(configure(root)(ENTRY, ENTRY_ID)).toBeUndefined();
+            writeProjectFile(root, "node_modules/vinext/dist/entries/app-rsc-entry.js", "changed");
+            expect(configure(root)(ENTRY, ENTRY_ID)).toBeUndefined();
+            expect(warn).toHaveBeenCalledWith(expect.stringContaining("unknown way"));
+        });
+
+        it("keeps the app that a successful warm-up loaded", async () => {
+            const initialize = vi.fn(async () => undefined);
+            const ensure = load(initialize);
+            globals.__cfniVinextWarmup = true;
+            await ensure();
+            await ensure();
+            globals.__cfniVinextWarmup = undefined;
+            await ensure();
+            expect(initialize).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([
+            ["failed", () => Promise.reject(new Error("no random values here"))],
+            ["is stuck", () => new Promise<void>(() => undefined)],
+        ])("loads the app again when the warm-up %s", async (_name, first) => {
+            const initialize = vi.fn(async () => undefined).mockImplementationOnce(first as () => Promise<undefined>);
+            const ensure = load(initialize);
+            globals.__cfniVinextWarmup = true;
+            ensure().catch(() => undefined);
+            await Promise.resolve();
+            globals.__cfniVinextWarmup = undefined;
+            await ensure();
+            expect(initialize).toHaveBeenCalledTimes(2);
+        });
+
+        it("does not hand over a load that finishes after the warm-up", async () => {
+            let finish = (): void => undefined;
+            const initialize = vi.fn(async () => undefined).mockImplementationOnce(() => new Promise((done) => { finish = () => done(undefined); }));
+            const ensure = load(initialize);
+            globals.__cfniVinextWarmup = true;
+            const warmup = ensure();
+            globals.__cfniVinextWarmup = undefined;
+            finish();
+            await warmup;
+            await ensure();
+            expect(initialize).toHaveBeenCalledTimes(2);
+        });
     });
 
     it("leaves an entry of another shape alone", () => {

@@ -1,0 +1,72 @@
+import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { promisify } from "node:util";
+
+export const NOT_FOUND_FILE = "404.html";
+
+export interface RenderNotFoundPageOptions {
+    /** Project root: `vinext` is resolved from here. */
+    root: string;
+    /** Directory with the built Worker entry `index.js`. */
+    serverDir: string;
+    /** Directory that Cloudflare serves files from. */
+    assetsDir: string;
+    /** `vars` of the generated wrangler config. */
+    vars?: Record<string, unknown>;
+    /** @default 60000 */
+    timeout?: number;
+}
+
+const SYSTEM_VARIABLES = ["PATH", "HOME", "TMPDIR", "TEMP", "TMP", "SystemRoot"];
+
+const RENDER_SCRIPT = `
+const { writeFileSync } = await import("node:fs");
+const { startProdServer } = await import("vinext/server/prod-server");
+const [outDir, serverDir, target] = process.argv.slice(1);
+const { port } = await startProdServer({ port: 0, host: "127.0.0.1", outDir, serverDir, noCompression: true, purpose: "prerender", silent: true });
+const response = await fetch(\`http://127.0.0.1:\${port}/404\`, { headers: { accept: "text/html" } });
+const html = await response.text();
+if (response.status !== 404 || !/<html[\\s>]/i.test(html)) {
+    process.stderr.write(\`\\nthe app answered \${response.status} without a 404 page\\n\`, () => process.exit(1));
+} else {
+    writeFileSync(target, html);
+    process.exit(0);
+}
+`;
+
+/**
+ * Renders the app's 404 page once from the finished build and saves it as
+ * `404.html` in the assets directory. A `404.html` that is already there, for
+ * example from `public/`, is kept.
+ *
+ * It runs in its own Node process with only the variables the Worker will have,
+ * so build-only variables cannot change the page.
+ */
+export async function renderNotFoundPage(options: RenderNotFoundPageOptions): Promise<void> {
+    const target = join(options.assetsDir, NOT_FOUND_FILE);
+    if (existsSync(target)) return;
+    const env: Record<string, string> = {};
+    for (const name of SYSTEM_VARIABLES) {
+        const value = process.env[name];
+        if (value !== undefined) env[name] = value;
+    }
+    for (const [name, value] of Object.entries(options.vars ?? {})) {
+        env[name] = typeof value === "string" ? value : JSON.stringify(value);
+    }
+    env.NODE_ENV = "production";
+    env.VINEXT_PRERENDER = "1";
+
+    try {
+        await promisify(execFile)(
+            process.execPath,
+            ["--input-type=module", "--eval", RENDER_SCRIPT, "--", dirname(options.assetsDir), options.serverDir, target],
+            { cwd: options.root, env: env as NodeJS.ProcessEnv, timeout: options.timeout ?? 60_000, killSignal: "SIGKILL", maxBuffer: 64 * 1024 * 1024 },
+        );
+    } catch (error) {
+        const { stderr, killed } = error as { stderr: string; killed: boolean };
+        const lines = stderr.trim().split("\n");
+        throw new Error(killed ? "rendering took too long" : lines.reverse().find((line) => /^(?:\w*Error\b|the app answered)/.test(line)) ?? lines[0]);
+    }
+    if (!existsSync(target)) throw new Error("the app stopped before the page was rendered");
+}

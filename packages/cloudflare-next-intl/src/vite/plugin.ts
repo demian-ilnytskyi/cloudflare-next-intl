@@ -18,6 +18,7 @@ import { layoutQueriesPlugin, type LayoutQueriesPluginOptions } from "./layout_q
 import { firebaseAuthCheckPlugin, type FirebaseAuthCheckPluginOptions } from "./firebase_auth_check_plugin.js";
 import { vinextRouteWiringFixPlugin, type VinextRouteWiringFixPluginOptions } from "./vinext_route_wiring_fix.js";
 import { vinextFastStaticHitPlugin } from "./vinext_fast_static_hit.js";
+import { staticNotFoundPlugin } from "./static_not_found_plugin.js";
 import { vinextStartupWarmupPlugin, type VinextStartupWarmupOptions } from "./vinext_startup_warmup.js";
 import { lucideOptimizerPlugin, type LucideOptimizerPluginOptions } from "./lucide_optimizer_plugin.js";
 import { rolldownRuntimeStubPlugin } from "./rolldown_runtime_stub.js";
@@ -182,10 +183,22 @@ export interface CloudflareNextIntlOptions extends LocaleFilePluginOptions {
      * Run vinext's cached-page path once while the Worker starts, so the first
      * request on a cold isolate does not pay CPU for it. Needs
      * `vinextFastStaticHit`; skipped with a warning when that is not applied or
-     * the app has an `instrumentation` file.
+     * the app's `instrumentation` file has a `register` function.
      * @default false
      */
     vinextStartupWarmup?: boolean | VinextStartupWarmupOptions;
+
+    /**
+     * Answer unknown paths with a ready 404 page instead of rendering it every time.
+     *
+     * `vite build` renders the app's 404 page once into `404.html` in the published
+     * files. Middleware, `redirects` and `rewrites` still run first, and no wrangler
+     * setting has to change. If the page cannot be rendered at build time, or vinext
+     * changed, the build prints a warning and the Worker renders the page as before.
+     * `notFound()` inside a page is not affected.
+     * @default false
+     */
+    staticNotFound?: boolean;
 
     /**
      * Fill `assets.run_worker_first` in the generated `dist/server/wrangler.json`:
@@ -314,6 +327,10 @@ export function cloudflareNextIntl(options: CloudflareNextIntlOptions = {}): Plu
 
     if (options.vinextFastStaticHit) {
         plugins.push(vinextFastStaticHitPlugin());
+    }
+
+    if (options.staticNotFound) {
+        plugins.push(...staticNotFoundPlugin());
     }
 
     if (options.vinextStartupWarmup) {

@@ -54,8 +54,8 @@ describe('autoWorkerRoutesPlugin', () => {
         write('src/app/api/x/route.ts');
         write('dist/client/about.html');
         await build(undefined, 'const __configRedirects = [{"source":"/old","destination":"/"}];\nconst __configRewrites = {"beforeFiles":[{"source":"/r/:a"}]};');
-        expect(rules()).toEqual(['/en/about', '/blog', '/en/blog', '/api/x', ...IMAGES, '/old', '/r', '/r/*']);
-        expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('9 rules'));
+        expect(rules()).toEqual(['/en/about', '/en/about/', '/blog', '/blog/', '/en/blog', '/en/blog/', '/api/x', '/api/x/', ...IMAGES, '/old', '/old/', '/r', '/r/*']);
+        expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('14 rules'));
     });
 
     it('supports the Pages Router, own directories and extra rules', async () => {
@@ -65,7 +65,7 @@ describe('autoWorkerRoutesPlugin', () => {
         write('dist/client/index.html');
         await build({ appDir: 'web', messagesDir: 'none', include: ['/go/*'] }, '', { rsc: { config: { build: { outDir: 'out' } } } });
         const config = JSON.parse(readFileSync(join(root, 'out/wrangler.json'), 'utf8')) as { assets: { run_worker_first: string[] } };
-        expect(config.assets.run_worker_first).toEqual(['/', '/_next/data/*', '/p', ...IMAGES, '/go/*']);
+        expect(config.assets.run_worker_first).toEqual(['/', '/_next/data/*', '/p', '/p/', ...IMAGES, '/go/*']);
     });
 
     it.each([

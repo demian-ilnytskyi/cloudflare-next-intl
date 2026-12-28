@@ -3,6 +3,20 @@
 All notable changes to this package are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.16.4] - 2026-12-28
+
+### Added
+
+- `cloudflareNextIntl({ staticNotFound: true })` (off by default): `vite build` renders the app's 404 page once into `404.html`, and the Worker answers unknown paths with that file instead of rendering the page every time. Middleware, `redirects` and `rewrites` still run first; the wrangler config does not change. If the page cannot be rendered at build time, or vinext changed, the build prints a warning and the Worker renders the page as before.
+
+### Changed
+
+- `vinextStartupWarmup` also works in apps with an `instrumentation` file, as long as it has no `register` function. A failed or stuck warm-up never blocks requests: the app is then loaded again by the first request.
+
+### Fixed
+
+- `autoWorkerRoutes`: addresses with a trailing slash (`/login/`) reach the Worker, which redirects them, instead of answering 404.
+
 ## [0.16.3] - 2026-12-28
 
 ### Added

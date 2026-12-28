@@ -60,6 +60,7 @@ export {
     type VinextRouteWiringFixPluginOptions,
 } from "./vinext_route_wiring_fix.js";
 export { vinextFastStaticHitPlugin } from "./vinext_fast_static_hit.js";
+export { staticNotFoundPlugin } from "./static_not_found_plugin.js";
 export { vinextStartupWarmupPlugin, type VinextStartupWarmupOptions } from "./vinext_startup_warmup.js";
 export {
     autoWorkerRoutesPlugin,

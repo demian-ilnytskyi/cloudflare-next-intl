@@ -85,11 +85,11 @@ describe('buildWorkerRouteRules', () => {
             files: ['index.html', 'about.html', 'docs/index.html', 'logo.png'],
             redirects: '# comment\n\n/en/about /about 308\n/en/blog/:slug /blog/:slug 308\n/old /new\n',
         });
-        expect(rules).toEqual(['/login', '/api/x']);
+        expect(rules).toEqual(['/login', '/login/', '/api/x', '/api/x/']);
     });
 
     it('ignores html files when html_handling is none', () => {
-        expect(buildWorkerRouteRules({ routes: [page('/about')], files: ['about.html'], htmlPages: false })).toEqual(['/about']);
+        expect(buildWorkerRouteRules({ routes: [page('/about')], files: ['about.html'], htmlPages: false })).toEqual(['/about', '/about/']);
     });
 
     it('keeps files under a wildcard route away from the Worker', () => {
@@ -139,13 +139,22 @@ describe('buildWorkerRouteRules', () => {
         expect(buildWorkerRouteRules({ routes: [page(long)], files: [] })).toEqual([`/docs/${'a'.repeat(60)}/*`]);
 
         const many = Array.from({ length: 60 }, (_, index) => [page(`/a/${index}`), page(`/b/${index}`)]).flat();
-        const rules = buildWorkerRouteRules({ routes: [...many, page('/a')], files: ['a/f.js'] });
-        expect(rules).toHaveLength(63);
-        expect(rules).toEqual(expect.arrayContaining(['/a', '/a/*', '/b/0', '!/a/f.js']));
+        const rules = buildWorkerRouteRules({ routes: [...many, page('/a')], files: ['a/f.js', ...Array.from({ length: 90 }, (_, index) => `b/1${index}.js`)] });
+        expect(rules).toEqual(expect.arrayContaining(['/a', '/a/*', '/b/*', '!/a/f.js']));
+        expect(rules.length).toBeLessThanOrEqual(100);
+    });
+
+    it('sends the address with a trailing slash to the Worker, as one rule when there are too many', () => {
+        const routes = Array.from({ length: 48 }, (_, index) => page(`/p${index + 10}`));
+        const special = [page('/'), page('/en'), page('/en/x'), page('/bonds'), page('/bonds/*'), handler('/robots.txt'), handler('/_next/image')];
+        expect(buildWorkerRouteRules({ routes: special, files: [] })).toEqual(['/', '/en', '/en/', '/en/x', '/en/x/', '/bonds', '/bonds/*', '/robots.txt', '/_next/image']);
+        const joined = buildWorkerRouteRules({ routes: [...special, ...routes], files: [] });
+        expect(joined.slice(0, 7)).toEqual(['/', '/en', '/en/', '/en/x*', '/bonds*', '/robots.txt', '/_next/image']);
+        expect(joined).toContain('/p10*');
     });
 
     it('fails when the rules cannot fit the Cloudflare limits', () => {
-        const flat = Array.from({ length: 101 }, (_, index) => page(`/p${index}`));
+        const flat = Array.from({ length: 101 }, (_, index) => page(`/p${index + 100}`));
         expect(() => buildWorkerRouteRules({ routes: flat, files: [] })).toThrow('needs 101 rules');
         expect(() => buildWorkerRouteRules({ routes: [page('/*')], files: [`${'f'.repeat(120)}.js`] })).toThrow('longer than 100');
     });

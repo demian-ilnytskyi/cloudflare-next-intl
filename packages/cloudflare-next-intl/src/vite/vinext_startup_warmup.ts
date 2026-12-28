@@ -1,9 +1,9 @@
 import type { Plugin } from "vite";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { VINEXT_FAST_STATIC_HIT_PLUGIN, type VinextFastStaticHitPluginApi } from "./vinext_fast_static_hit.js";
-import type { VinextWarmupRuntimeOptions } from "./vinext_warmup_runtime.js";
+import { VINEXT_WARMUP_FLAG, type VinextWarmupRuntimeOptions } from "./vinext_warmup_runtime.js";
 
 export interface VinextStartupWarmupOptions {
     /**
@@ -37,8 +37,35 @@ const INJECTED_MARKER = "__cfniWithWarmup";
 const INSTRUMENTATION_FILES = ["", "src/"].flatMap((directory) =>
     ["ts", "tsx", "js", "jsx", "mts", "mjs"].map((extension) => `${directory}instrumentation.${extension}`));
 
+const REGISTER_RE = /\bregister\b|export\s*\*/;
+const APPLICATION_INIT = "return __applicationInitialization ??= __shareIsolatePromise(__initializeApplication(), ctx);";
+
 function warnSkipped(reason: string): void {
     console.warn(`cfni:vinext-startup-warmup: ${reason} — the warm-up was NOT added.`);
+}
+
+/**
+ * With an `instrumentation` file vinext loads the app on the first request and
+ * keeps that promise for every later one. The warm-up gets a promise of its own,
+ * handed over only once it succeeded, so a failed or stuck warm-up never blocks
+ * visitors.
+ */
+export function isolateWarmupInitialization(code: string): string {
+    return code.replace(APPLICATION_INIT, () => [
+        `if (globalThis.${VINEXT_WARMUP_FLAG} === true) return globalThis.__cfniWarmupInitialization ??= __initializeApplication().then(() => {`,
+        `    if (globalThis.${VINEXT_WARMUP_FLAG} === true) __applicationInitialization = Promise.resolve();`,
+        "  });",
+        `  ${APPLICATION_INIT}`,
+    ].join("\n"));
+}
+
+function findInstrumentationProblem(root: string): string | null {
+    const file = INSTRUMENTATION_FILES.find((candidate) => existsSync(resolve(root, candidate)));
+    if (!file) return null;
+    if (REGISTER_RE.test(readFileSync(resolve(root, file), "utf8"))) return `\`register\` in ${file} would run outside a request`;
+    const entry = resolve(root, "node_modules/vinext/dist/entries/app-rsc-entry.js");
+    const isKnown = existsSync(entry) && readFileSync(entry, "utf8").includes(APPLICATION_INIT);
+    return isKnown ? null : `vinext loads ${file} in an unknown way, this vinext version may have changed`;
 }
 
 export function isVinextAppRouterEntryFile(id: string): boolean {
@@ -79,15 +106,19 @@ export function vinextStartupWarmupPlugin(options: VinextStartupWarmupOptions = 
                 warnSkipped("it needs `vinextFastStaticHit`, which is off or was not applied");
                 return;
             }
-            const instrumentation = INSTRUMENTATION_FILES.find((file) => existsSync(resolve(config.root, file)));
-            if (instrumentation) {
-                warnSkipped(`${instrumentation} would run outside a request`);
+            const problem = findInstrumentationProblem(config.root);
+            if (problem) {
+                warnSkipped(problem);
                 return;
             }
             active = true;
         },
         transform(code, id) {
-            if (!active || !isVinextAppRouterEntryFile(id)) return;
+            if (!active) return;
+            if (id.includes("virtual:vinext-") && code.includes(APPLICATION_INIT)) {
+                return { code: isolateWarmupInitialization(code), map: null };
+            }
+            if (!isVinextAppRouterEntryFile(id)) return;
             const injected = injectVinextStartupWarmup(code, runtimeOptions);
             if (injected === null) {
                 warnSkipped(`${id} no longer has the expected shape, this vinext version may have changed`);

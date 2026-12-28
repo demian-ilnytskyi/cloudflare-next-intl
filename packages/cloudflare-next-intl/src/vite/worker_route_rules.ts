@@ -196,6 +196,24 @@ function fileExceptions(
     });
 }
 
+function hasSlashVariant(path: string): boolean {
+    return path !== "/" && !path.endsWith("*") && !path.endsWith("/") && !/^\/_|\.[^/]*$/.test(path);
+}
+
+/** `/about/` must reach the Worker too: it redirects to `/about`. */
+function withSlashVariants(paths: readonly string[]): string[] {
+    return withoutRedundant(paths.flatMap((path) => hasSlashVariant(path) ? [path, `${path}/`] : [path]));
+}
+
+/** One rule `/about*` instead of `/about` and `/about/`, unless the folder has other rules. */
+function joinSlashVariants(paths: readonly string[]): string[] {
+    return withoutRedundant(paths.flatMap((path) => {
+        if (!hasSlashVariant(path)) return [path];
+        const isFolder = paths.some((other) => other.startsWith(`${path}/`) && other !== `${path}/*`);
+        return isFolder ? [path, `${path}/`] : [`${path}*`];
+    }));
+}
+
 /** Merges the largest group of rules with the same first segment into `/segment/*`. */
 function mergeLargestGroup(rules: readonly string[]): string[] | null {
     const groups = new Map<string, string[]>();
@@ -224,10 +242,10 @@ export function buildWorkerRouteRules(input: WorkerRouteRulesInput): string[] {
         return known.length === 0 || !known.every(isServedWithoutWorker);
     };
 
-    let positives = withoutRedundant([
-        ...routes.filter(needsWorker).map((route) => shorten(route.path)),
-        ...include.filter((rule) => !rule.startsWith("!")),
-    ]);
+    const workerPaths = withoutRedundant(routes.filter(needsWorker).map((route) => shorten(route.path)));
+    const included = include.filter((rule) => !rule.startsWith("!"));
+    let joined = false;
+    let positives = withoutRedundant([...withSlashVariants(workerPaths), ...included]);
 
     for (;;) {
         const isWorkerGlob = anyMatcher(positives.filter((rule) => rule.includes("*")));
@@ -242,6 +260,11 @@ export function buildWorkerRouteRules(input: WorkerRouteRulesInput): string[] {
             throw new Error(`run_worker_first rule is longer than ${MAX_WORKER_ROUTE_RULE_LENGTH} characters: ${tooLong}`);
         }
         if (rules.length <= MAX_WORKER_ROUTE_RULES) return rules;
+        if (!joined) {
+            joined = true;
+            positives = withoutRedundant([...joinSlashVariants(workerPaths), ...included]);
+            continue;
+        }
         const merged = mergeLargestGroup(positives);
         if (!merged) {
             throw new Error(`run_worker_first needs ${rules.length} rules, Cloudflare allows ${MAX_WORKER_ROUTE_RULES}`);

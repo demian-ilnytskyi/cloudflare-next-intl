@@ -41,6 +41,7 @@ describe("cloudflareNextIntl (main plugin)", () => {
         expect(names()).not.toContain("cfni:auto-worker-routes");
         expect(names({ autoWorkerRoutes: true })).toContain("cfni:auto-worker-routes");
         expect(names({ autoWorkerRoutes: { include: ["/go/*"] } })).toContain("cfni:auto-worker-routes");
+        expect(names({ staticNotFound: true })).toEqual(expect.arrayContaining(["cfni:static-not-found", "cfni:static-not-found-page"]));
         expect(names({ vinextStartupWarmup: true })).toContain("cfni:vinext-startup-warmup");
         expect(names({ vinextStartupWarmup: { paths: ["/blog"] } })).toContain("cfni:vinext-startup-warmup");
     });
