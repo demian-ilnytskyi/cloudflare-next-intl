@@ -59,6 +59,14 @@ export {
     syncPatchVinextOnDisk,
     type VinextRouteWiringFixPluginOptions,
 } from "./vinext_route_wiring_fix.js";
+export { vinextFastStaticHitPlugin } from "./vinext_fast_static_hit.js";
+export { vinextStartupWarmupPlugin, type VinextStartupWarmupOptions } from "./vinext_startup_warmup.js";
+export {
+    autoWorkerRoutesPlugin,
+    applyWorkerRoutes,
+    type AutoWorkerRoutesPluginOptions,
+    type ApplyWorkerRoutesOptions,
+} from "./auto_worker_routes_plugin.js";
 export { localeFilePlugin, resolveDefaultIntlConfigPath, type LocaleFilePluginOptions } from "./locale_file_plugin.js";
 export {
     lucideOptimizerPlugin,

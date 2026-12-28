@@ -362,6 +362,9 @@ export default defineConfig({
                 unblockPageElementDependencies: false, // Also strip it from the PAGE element itself (default: false — see warning below)
             },
             experimentalRouteLoadingFixes: true,  // ⚠️ DANGER: Unified switch enabling both vinextRouteWiringFix and SSG on loading.* (default: true)
+            autoWorkerRoutes: false,              // Fill assets.run_worker_first in the generated wrangler.json (default: false, or options object)
+            vinextFastStaticHit: false,           // Serve cached static pages from KV before the page's modules load (default: false)
+            vinextStartupWarmup: false,           // Run that path while the Worker starts; needs vinextFastStaticHit (default: false, or options object)
             lucideOptimizer: true,                // Auto-optimize lucide-react deep imports and normalize next/*.js (default: true, or options object)
         }),
     ],
@@ -370,8 +373,43 @@ export default defineConfig({
 
 > **Note:** `unblockPageElementDependencies: true` was measured, in a real app, to make page-to-page navigation noticeably slower rather than faster — it strips ordering vinext's own page-element wiring relies on. Leave it off unless you've verified otherwise for your app.
 
+##### Automatic `run_worker_first` (`autoWorkerRoutes`)
+
+With `not_found_handling = "404-page"` (or `"single-page-application"`), Cloudflare answers 404 for every page that has no file, unless `run_worker_first` lists it. `autoWorkerRoutes: true` (off by default) builds that list on every `vite build` and writes it to the generated `dist/server/wrangler.json`. Your own wrangler config is never changed.
+
+- To the Worker: pages without an `.html` file, route handlers, metadata routes (`sitemap.ts`, `robots.ts`, ...), `redirects`/`rewrites` sources, and `/_next/image`.
+- Not to the Worker: pages published as `.html`, files (also inside a wildcard route such as `/admin/*`), and paths in `_redirects`. For a route with params, `export const dynamicParams = false` keeps unknown paths away from the Worker too, once all its prerendered pages are published.
+- Nothing changes when `not_found_handling` is `"none"` or not set (the Worker already gets every path without a file), or when your wrangler config sets `run_worker_first` itself.
+
+If a script adds files after `vite build`, call this at its end:
+
+```js
+import { applyWorkerRoutes } from "cloudflare-next-intl/vite";
+
+applyWorkerRoutes();
+```
+
+Paths that only your middleware knows go into `autoWorkerRoutes: { include: ["/go/*"] }`. The build fails when the list does not fit Cloudflare's limits (100 rules, 100 characters each). `basePath` is not supported: the build prints a warning and leaves the config as it is.
+
+##### Lower CPU for cached pages on Workers (`vinextFastStaticHit`, `vinextStartupWarmup`)
+
+Both are **off by default** and need vinext's `kvDataAdapter`:
+
+```ts
+cloudflareNextIntl({
+    vinextFastStaticHit: true,
+    vinextStartupWarmup: { paths: ["/"], kvBinding: "VINEXT_KV_CACHE" }, // or `true` for these defaults
+})
+```
+
+- `vinextFastStaticHit` answers a cached page from KV before vinext loads that page's modules. Middleware still runs first. A query string such as `?utm_source=…` gets the same cached page, unless vinext cannot prove that the page ignores the query. Draft mode, Server Actions, and stale or revalidated pages keep vinext's normal path.
+- `vinextStartupWarmup` runs the same path against an in-memory page while the Worker starts, so the first request on a cold isolate is cheaper. `paths` must be static pages that answer 200 without a redirect.
+- Neither lowers the cost of rendering a page that is not in the cache yet.
+- **Upgrading vinext:** the fix is applied only to verified releases (vinext 1.3.0 with `@vinext/cloudflare` 1.2.0). With any other cache code the build prints a warning and vinext runs unpatched.
+- The warm-up runs your middleware outside a request, where Workers forbid `fetch()`, timers and random values. It is skipped when the app has an `instrumentation` file. If it fails, the first request logs a warning and is served normally. Do not enable it if your middleware caches a failed initialisation in module scope.
+
 Individual standalone plugins are also exported if you only need a specific feature:
-`imageOptimizerPlugin` (or `imageOptimizer`), `autoImageLoaderPlugin`, `autoClientMessagesPlugin`, `autoLocaleParamsPlugin`, `layoutQueriesPlugin` (or `layoutQueriesCheck`), `firebaseAuthCheckPlugin` (or `firebaseAuthCheck`), `buildIdAsset`, `localeFilePlugin`, `userAgentStubPlugin`, `cfWorkersClientStubPlugin`, `vinextRouteWiringFixPlugin`, `lucideOptimizerPlugin`.
+`imageOptimizerPlugin` (or `imageOptimizer`), `autoImageLoaderPlugin`, `autoClientMessagesPlugin`, `autoLocaleParamsPlugin`, `layoutQueriesPlugin` (or `layoutQueriesCheck`), `firebaseAuthCheckPlugin` (or `firebaseAuthCheck`), `buildIdAsset`, `localeFilePlugin`, `userAgentStubPlugin`, `cfWorkersClientStubPlugin`, `vinextRouteWiringFixPlugin`, `autoWorkerRoutesPlugin`, `vinextFastStaticHitPlugin`, `vinextStartupWarmupPlugin`, `lucideOptimizerPlugin`.
 
 ##### Per-Image Optimizer Settings
 

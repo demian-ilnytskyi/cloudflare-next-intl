@@ -17,9 +17,12 @@ import { autoClientMessagesPlugin, type AutoClientMessagesOptions } from "./auto
 import { layoutQueriesPlugin, type LayoutQueriesPluginOptions } from "./layout_queries_plugin.js";
 import { firebaseAuthCheckPlugin, type FirebaseAuthCheckPluginOptions } from "./firebase_auth_check_plugin.js";
 import { vinextRouteWiringFixPlugin, type VinextRouteWiringFixPluginOptions } from "./vinext_route_wiring_fix.js";
+import { vinextFastStaticHitPlugin } from "./vinext_fast_static_hit.js";
+import { vinextStartupWarmupPlugin, type VinextStartupWarmupOptions } from "./vinext_startup_warmup.js";
 import { lucideOptimizerPlugin, type LucideOptimizerPluginOptions } from "./lucide_optimizer_plugin.js";
 import { rolldownRuntimeStubPlugin } from "./rolldown_runtime_stub.js";
 import { autoOptimizeDepsPlugin, type AutoOptimizeDepsOptions } from "./auto_optimize_deps_plugin.js";
+import { autoWorkerRoutesPlugin, type AutoWorkerRoutesPluginOptions } from "./auto_worker_routes_plugin.js";
 import { publicAssetImportPlugin } from "./public_asset_import_plugin.js";
 
 export interface CloudflareNextIntlOptions extends LocaleFilePluginOptions {
@@ -165,6 +168,39 @@ export interface CloudflareNextIntlOptions extends LocaleFilePluginOptions {
     vinextRouteWiringFix?: boolean | VinextRouteWiringFixPluginOptions;
 
     /**
+     * Serve cached static pages straight from KV, before vinext loads the page's
+     * modules. Needs `kvDataAdapter`. Middleware still runs first.
+     *
+     * Patches the build output only, never `node_modules`. Applied only to vinext
+     * versions it was verified with (1.3.0 with `@vinext/cloudflare` 1.2.0); any
+     * other version is left unpatched with a warning.
+     * @default false
+     */
+    vinextFastStaticHit?: boolean;
+
+    /**
+     * Run vinext's cached-page path once while the Worker starts, so the first
+     * request on a cold isolate does not pay CPU for it. Needs
+     * `vinextFastStaticHit`; skipped with a warning when that is not applied or
+     * the app has an `instrumentation` file.
+     * @default false
+     */
+    vinextStartupWarmup?: boolean | VinextStartupWarmupOptions;
+
+    /**
+     * Fill `assets.run_worker_first` in the generated `dist/server/wrangler.json`:
+     * pages without a static file, API and metadata routes, and `redirects`/`rewrites`
+     * go to the Worker; files and pages published as `.html` do not. Your own wrangler
+     * config is never changed.
+     *
+     * Only acts when `not_found_handling` is `"404-page"` or `"single-page-application"`
+     * and the project does not set `run_worker_first` itself. Call `applyWorkerRoutes()`
+     * after a script that adds files to the build output.
+     * @default false
+     */
+    autoWorkerRoutes?: boolean | AutoWorkerRoutesPluginOptions;
+
+    /**
      * Automatically run `checkLocaleParams({ mode: 'fix' })` during Vite
      * setup to insert the `{ params }: { params: Promise<{ locale: Language }> }`
      * prop and locale resolution (`setLocale`) into `[locale]`-scoped
@@ -276,6 +312,18 @@ export function cloudflareNextIntl(options: CloudflareNextIntlOptions = {}): Plu
         );
     }
 
+    if (options.vinextFastStaticHit) {
+        plugins.push(vinextFastStaticHitPlugin());
+    }
+
+    if (options.vinextStartupWarmup) {
+        plugins.push(
+            vinextStartupWarmupPlugin(
+                typeof options.vinextStartupWarmup === "object" ? options.vinextStartupWarmup : undefined
+            )
+        );
+    }
+
     // autoLocaleParams runs BEFORE autoDynamicPages: it can insert a
     // `setLocale(locale)` call into a page/layout/loading file that
     // previously had none, which removes the "cookie-derived locale" signal
@@ -337,6 +385,15 @@ export function cloudflareNextIntl(options: CloudflareNextIntlOptions = {}): Plu
     if (options.buildIdAsset !== false) {
         const fileName = typeof options.buildIdAsset === "string" ? options.buildIdAsset : "BUILD_ID";
         plugins.push(buildIdAsset(fileName));
+    }
+
+    if (options.autoWorkerRoutes) {
+        plugins.push(
+            autoWorkerRoutesPlugin({
+                messagesDir: options.messagesDir,
+                ...(typeof options.autoWorkerRoutes === "object" ? options.autoWorkerRoutes : {}),
+            })
+        );
     }
 
     if (options.bufferStub !== false) {

@@ -3,6 +3,14 @@
 All notable changes to this package are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.17.0] - 2026-12-28
+
+### Added
+
+- `cloudflareNextIntl({ autoWorkerRoutes: true })` (off by default): fills `assets.run_worker_first` in the generated `dist/server/wrangler.json` from the app's routes, `redirects`/`rewrites` and published files. Acts only when `not_found_handling` is `404-page` or `single-page-application` and the project does not set `run_worker_first` itself. `applyWorkerRoutes()` updates the list after a script that adds files to the build output.
+- `cloudflareNextIntl({ vinextFastStaticHit: true })` (off by default): serves a cached static page straight from KV, before vinext loads the page's modules. Middleware still runs first. A query string such as `?utm_source=…` gets the same cached page when vinext has proof that the page does not read the query. Stale, revalidated, draft and Server Action requests keep vinext's normal path. Patches the build output only, never `node_modules`. Applied only when vinext's cache code matches a verified release (vinext 1.3.0 with `@vinext/cloudflare` 1.2.0); any other version is left unpatched with a build warning.
+- `cloudflareNextIntl({ vinextStartupWarmup: true })` (off by default, needs `vinextFastStaticHit`): runs that path against an in-memory page while the Worker starts, so the first request on a cold isolate does not pay CPU for it. Options: `paths`, `kvBinding`, `origin`, `rounds`. If the warm-up fails, requests are served normally and a warning is logged.
+
 ## [0.16.2] - 2026-12-25
 
 ### Fixed

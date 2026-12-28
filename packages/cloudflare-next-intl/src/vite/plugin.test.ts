@@ -32,6 +32,19 @@ describe("cloudflareNextIntl (main plugin)", () => {
         expect(pluginNames).toContain("cfni:static-not-found-no-store");
     });
 
+    it("keeps the vinext CPU fixes off unless they are enabled", () => {
+        const names = (options?: Parameters<typeof cloudflareNextIntl>[0]) => cloudflareNextIntl(options).map((p) => p.name);
+        expect(names()).not.toContain("cfni:vinext-fast-static-hit");
+        expect(names()).not.toContain("cfni:vinext-startup-warmup");
+        expect(names({ vinextFastStaticHit: true })).toContain("cfni:vinext-fast-static-hit");
+        expect(names({ vinextFastStaticHit: true })).not.toContain("cfni:vinext-startup-warmup");
+        expect(names()).not.toContain("cfni:auto-worker-routes");
+        expect(names({ autoWorkerRoutes: true })).toContain("cfni:auto-worker-routes");
+        expect(names({ autoWorkerRoutes: { include: ["/go/*"] } })).toContain("cfni:auto-worker-routes");
+        expect(names({ vinextStartupWarmup: true })).toContain("cfni:vinext-startup-warmup");
+        expect(names({ vinextStartupWarmup: { paths: ["/blog"] } })).toContain("cfni:vinext-startup-warmup");
+    });
+
     it("includes vinext-route-wiring-fix when explicitly enabled", () => {
         const plugins = cloudflareNextIntl({ vinextRouteWiringFix: true });
         const pluginNames = plugins.map((p) => p.name);
