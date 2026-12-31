@@ -482,6 +482,62 @@ const locale = useLocale();
 inside Server Components without `await` (backed by React's `use()`), as
 long as they're rendered under `IntlProvider`.
 
+### CPU test (`cfni-cpu-test`)
+
+Workers Free allows 10 ms of CPU time per request. Run in the project folder:
+
+```bash
+npx cfni-cpu-test
+```
+
+It needs no deploy and no Cloudflare login. It builds the project with `npm run build`, starts the build in local `workerd` with empty storage, tests all paths (the pages from `/sitemap.xml`, the routes of the build and wrong addresses), and prints one line with the result (GOOD or BAD), a list of what to improve (for example SSR pages that can be SSG, or options of this package that are off), and a table with one row for every route: its type (`STATIC`, `SSG`, `SSR`, `API`, `REDIRECT`, `404`), the usual and the slowest visits, how many are over 10 ms, and a visit when the page is not cached (the first one, or after its cache time ended; from the time in a running Worker copy to the time in a new one). The times are estimated for Cloudflare.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--config` | `dist/server/wrangler.json` | Built Worker config (JSON) |
+| `--no-build` | off | Do not build, test the build that is already there |
+| `--requests` | `1000` | Number of requests to every page; a smaller number is faster and less exact |
+| `--pages` | all | Most pages to test, for a faster run |
+| `--path` | all paths | Page to test, can be repeated; `@` becomes random text |
+| `--restarts` | `3` | How many new Worker copies to start; `0` skips them and the first visits |
+| `--max-over` | `1` | Exit with `1` when more than this percent of the visits, without the first ones, is over 10 ms |
+| `--markdown` | off | Also save the report as a markdown file, with a list of every page, for example `--markdown=reports/cpu.md` |
+| `--url`, `--worker` | off | Also send the requests to the deployed site (not to pages sent as ready files) and read their real CPU time from `wrangler tail` |
+| `--profile` | default | Wrangler profile passed to `wrangler tail` when using `--url` and `--worker` |
+
+How the estimate works: the V8 profiler measures every request, and a small reference task runs in the same Worker between the requests, which evens out the speed of the computer. Disturbed requests are sent again. Between the groups it reads how busy other programs keep the fast processor cores and corrects for that; when it is more than half, the command warns that the numbers are less exact. Code, garbage collection and waiting for storage are converted to Cloudflare time apart, and the result is spread the way the servers of Cloudflare differ.
+
+A request that is the first one for its page in a new Worker copy costs more, so the table counts 20% of the requests as such.
+
+The conversion was fitted on one site and then checked on seven sets of pages of three sites against 8289 real requests (averages of two local runs):
+
+| Pages | Estimated average | Real average | Estimated over 10 ms | Real over 10 ms |
+| --- | --- | --- | --- | --- |
+| Site 1, blog, login, 404 | 3.1 ms | 3.1 ms | 0.57% | 0.31% |
+| Site 1, routes and `.rsc` | 2.8 ms | 2.9 ms | 0.51% | 0.49% |
+| Site 1, other pages, one of them heavy | 4.5 ms | 4.5 ms | 5.28% | 6.82% |
+| Site 2, main pages | 2.7 ms | 2.3 ms | 0.15% | 0.18% |
+| Site 2, other pages | 2.7 ms | 3.1 ms | 0.27% | 0.39% |
+| Site 3, main pages | 2.6 ms | 2.7 ms | 0.13% | 0.10% |
+| Site 3, other pages | 2.5 ms | 2.7 ms | 0.32% | 0.13% |
+
+A last check with the finished conversion used fifteen addresses that were never measured before (1732 real requests): 5.7 ms estimated and 5.3 ms real on site 1, 2.5 and 2.9 ms on site 2, 2.6 and 3.4 ms on site 3.
+
+Limits:
+
+- The average of a single page was off by 11% on average and by up to 38%. Its percent over 10 ms is only a rough number: one slow request changes it. Cloudflare itself is not steady: without any deploy, the real average of one page went from 2.2 to 4.2 ms within minutes, with 3.6 ms estimated.
+- Every page is measured in a running copy, but only the heaviest page of a route is measured in a new copy. The other pages of that route, in all languages, show its number.
+- The first visit of a page is a range, not one number, and real first visits differ a lot: the slowest renders of a page took from 57 to 223 ms, with 47 to 175 ms estimated for a new copy. On site 2, which was not used for this part of the fit, the first renders of three pages took 140, 124 and 106 ms, with 142, 160 and 134 ms estimated.
+- The share of new Worker copies depends on the traffic. A site with few visitors has more of them than 20%, so it is slower than the table says.
+- Pages that need a database or API that is not reachable locally are skipped or measured without its data. For Hyperdrive set `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_<BINDING>`.
+- The conversion was fitted on an Apple M-series computer. Other processors can shift it.
+- `wrangler tail` returns only a random part of the requests, so it can miss rare slow ones.
+- `--url` sends the same number of visits to the real site: 37 pages with 1000 visits are 37,000 requests, 37% of the 100,000 that Workers Free allows a day for the whole account. The command prints a warning with the numbers of your site. Use `--requests=100` or `--path` to send less.
+- Run one local test at a time on a quiet machine; parallel runs skew CPU and slowdown measurements.
+- For fast iteration use `--requests=50` or `--pages=20`; run the full `--requests=1000` before shipping.
+- Query strings and `.rsc` client-navigation requests are not in the default list; pass `--path=/page.rsc` or `--path="/page?q=1"` when checking those paths.
+- Background `ctx.waitUntil` work (including stale ISR revalidation) counts toward Cloudflare Worker CPU time; if a route triggers heavy `waitUntil` work, verify it directly.
+
 ### Root layout wiring
 
 ```tsx

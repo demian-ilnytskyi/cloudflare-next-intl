@@ -3,6 +3,17 @@
 All notable changes to this package are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.16.6] - 2026-12-31
+
+### Added
+
+- `cfni-cpu-test`: runs a built project in local `workerd`, measures the CPU time of all paths and estimates it for Cloudflare. `--markdown=<file>` saves the tables. `--url`, `--worker`, and `--profile` also measure the deployed Worker.
+
+### Fixed
+
+- `staticNotFound`: `renderFallbackPage(404)` also reuses the saved 404 page instead of re-rendering it when a dynamic route triggers a 404 fallback.
+- `cfni-cpu-test`: clean up temporary storage dirs on exit, exclude `NO_ANSWER` from averages, classify fast Worker 404s accurately, scan parent layouts in `readsRequest()`, and report exact `>10 ms` percentages.
+
 ## [0.16.5] - 2026-12-28
 
 ### Changed

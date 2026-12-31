@@ -14,6 +14,7 @@ const MARKER = "__cfniReadStaticNotFoundPage";
 const RENDER_BLOCK = /\n\t\tconst renderedNotFoundResponse = await traceAppPageRender\("\/404", "render", \(\) => options\.renderNotFound\(\{\n\t\t\tisRscRequest,\n\t\t\tmiddlewareContext,\n\t\t\trequest,\n\t\t\troute: null,\n\t\t\tscriptNonce\n\t\t\}\)\);\n\t\tif \(renderedNotFoundResponse\) return withUnmatchedRouteCacheControl\(renderedNotFoundResponse\);\n\t\toptions\.clearRequestContext\(\);\n\t\tconst headers = new Headers\(\);\n\t\tmergeMiddlewareResponseHeaders\(headers, middlewareContext\.headers\);\n/;
 
 const DYNAMIC_PARAMS_BLOCK = /const renderedNotFound = (await options\.renderHttpAccessFallbackPage\(404, \{ matchedParams: options\.params \}, options\.middlewareContext\));/;
+const FALLBACK_PAGE_RETURN = /renderFallbackPage\(statusCode\)\s*\{([\s\S]*?)return options\.renderHttpAccessFallbackPage\(statusCode, fallbackOptions, null\);/g;
 
 // Marked bodies are sent as they are. Others are copied chunk by chunk in
 // JavaScript, which costs more CPU than the rest of the request.
@@ -51,6 +52,15 @@ const STATIC_DYNAMIC_PARAMS = `const staticNotFoundPage = options.isRscRequest |
 			if (staticNotFoundPage) options.clearRequestContext();
 			const renderedNotFound = staticNotFoundPage ? __cfniNotFoundResponse(staticNotFoundPage, options.middlewareContext) : $1;`;
 
+const STATIC_FALLBACK_RETURN = `async renderFallbackPage(statusCode) {$1if (statusCode === 404 && !options.isRscRequest && !options.scriptNonce) {
+				const staticNotFoundPage = await __cfniReadStaticNotFoundPage(__cfniAssetsEnv, options.route, options.params, options.rootNotFoundModule, __cfniLocales);
+				if (staticNotFoundPage) {
+					options.clearRequestContext();
+					return __cfniNotFoundResponse(staticNotFoundPage, options.middlewareContext);
+				}
+			}
+			return options.renderHttpAccessFallbackPage(statusCode, fallbackOptions, null);`;
+
 function warnSkipped(reason: string): void {
     console.warn(`${STATIC_NOT_FOUND_PLUGIN}: ${reason} — unknown pages are rendered by the Worker as before.`);
 }
@@ -80,8 +90,10 @@ export function patchStaticNotFound(code: string, locales: readonly string[] = [
 
 /** The same for routes with `dynamicParams = false` that get unknown params. */
 export function patchDynamicParamsNotFound(code: string, locales: readonly string[] = []): string | null {
-    if (!code.includes(MARKER) && !code.includes(TRACED_RESPONSE)) return null;
+    if (code.includes(MARKER)) return code;
+    if (!code.includes(TRACED_RESPONSE)) return null;
     return patch(code, DYNAMIC_PARAMS_BLOCK, STATIC_DYNAMIC_PARAMS, `readRouteNotFoundPage as ${MARKER}`, locales)
+        ?.replace(FALLBACK_PAGE_RETURN, STATIC_FALLBACK_RETURN)
         ?.replace(TRACED_RESPONSE, `return __cfniReadyResponses.has(response) ? response : ${TRACED_RESPONSE.slice("return ".length)}`) ?? null;
 }
 

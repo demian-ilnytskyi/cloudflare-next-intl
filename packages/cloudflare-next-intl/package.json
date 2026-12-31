@@ -1,6 +1,6 @@
 {
   "name": "cloudflare-next-intl",
-  "version": "0.16.5",
+  "version": "0.16.6",
   "description": "Optimized Next Intl Package Special for App Router and Cloudflare",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -13,7 +13,8 @@
     "optimize-images": "bin/image_optimizer.mjs",
     "cfni-check-dynamic-pages": "bin/check_dynamic_pages.mjs",
     "cfni-check-locale-params": "bin/check_locale_params.mjs",
-    "cfni-check-layout-queries": "bin/check_layout_queries.mjs"
+    "cfni-check-layout-queries": "bin/check_layout_queries.mjs",
+    "cfni-cpu-test": "bin/cpu_test.mjs"
   },
   "files": [
     "dist",

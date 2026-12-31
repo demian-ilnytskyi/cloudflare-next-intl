@@ -35,6 +35,7 @@ export default defineConfig({
                 'src/test_utils/**',
                 'src/**/*.bench.ts',
                 'src/**/*.bench.tsx',
+                'src/cpu_test/{wrangler_process,local_worker,cloudflare_worker}.ts',
                 'src/db/schema.ts',
                 'src/db/eslint_config.ts',
                 'src/db/testing.ts',
