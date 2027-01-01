@@ -54,4 +54,17 @@ describe('getCookie', () => {
         document.cookie = 'sanity=1';
         expect(document.cookie).toContain('sanity=1');
     });
+
+    it('returns null without logging when document is undefined (SSR)', () => {
+        const saved = globalThis.document;
+        vi.stubGlobal('document', undefined);
+        const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            expect(getCookie('foo')).toBeNull();
+            expect(spy).not.toHaveBeenCalled();
+        } finally {
+            vi.stubGlobal('document', saved);
+            spy.mockRestore();
+        }
+    });
 });

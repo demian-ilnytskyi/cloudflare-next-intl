@@ -123,7 +123,7 @@ export function buildCrashlyticsAttributes(
         origin,
     };
     if (origin === 'server') {
-        const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        const id = crypto.randomUUID();
         attrs['session.id'] = id;
         attrs['app.installation.id'] = `server-${id.replace(/-/g, '').slice(0, 15)}`;
     }

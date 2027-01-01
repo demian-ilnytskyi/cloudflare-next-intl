@@ -8,7 +8,7 @@ vi.mock("node:child_process", () => ({
 
 const { crashlyticsSourceMapsPlugin } = await import("./crashlytics_sourcemaps_plugin.js");
 
-type PluginCtx = { environment?: { name: string } };
+interface PluginCtx { environment?: { name: string } }
 function callCloseBundle(plugin: ReturnType<typeof crashlyticsSourceMapsPlugin>, envName = "client") {
     const fn = plugin.closeBundle as (this: PluginCtx) => void;
     fn.call({ environment: { name: envName } });

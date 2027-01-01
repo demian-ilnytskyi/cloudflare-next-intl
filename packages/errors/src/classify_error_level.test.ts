@@ -106,5 +106,18 @@ describe('classifyErrorLevel', () => {
                 classifier: () => null,
             }),
         ).toBeNull();
+
+        const savedWindow = globalThis.window;
+        vi.stubGlobal('window', undefined);
+        try {
+            expect(buildCrashlyticsAttributes(new Error('srv'))).toEqual(
+                expect.objectContaining({
+                    origin: 'server',
+                    'session.id': expect.any(String),
+                }),
+            );
+        } finally {
+            vi.stubGlobal('window', savedWindow);
+        }
     });
 });
