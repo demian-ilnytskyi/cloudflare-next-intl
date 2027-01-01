@@ -474,4 +474,38 @@ describe("cloudflareNextIntl (main plugin)", () => {
         expect(typeof viteIndex.rolldownRuntimeStubPlugin).toBe("function");
         expect(typeof viteIndex.autoOptimizeDepsPlugin).toBe("function");
     });
+
+    it("includes crashlyticsSourceMaps plugin only when explicitly enabled", () => {
+        const disabled = cloudflareNextIntl({
+            autoDynamicPages: false, autoLocaleParams: false, autoImageLoader: false, autoClientMessages: false,
+            layoutQueriesCheck: false, firebaseAuthCheck: false, imageOptimizer: false, buildIdAsset: false,
+            cfWorkersClientStub: false, tailwindSources: false, staticNotFoundNoStore: false, userAgentStub: false,
+            vinextRouteWiringFix: false, localeFiles: false, lucideOptimizer: false, bufferStub: false,
+            reactEvalStub: false, optionalFirebaseStub: false, rolldownRuntimeStub: false, publicAssetImport: false,
+            autoOptimizeDeps: false,
+        });
+        expect(disabled).toHaveLength(0);
+
+        const withBool = cloudflareNextIntl({
+            crashlyticsSourceMaps: true,
+            autoDynamicPages: false, autoLocaleParams: false, autoImageLoader: false, autoClientMessages: false,
+            layoutQueriesCheck: false, firebaseAuthCheck: false, imageOptimizer: false, buildIdAsset: false,
+            cfWorkersClientStub: false, tailwindSources: false, staticNotFoundNoStore: false, userAgentStub: false,
+            vinextRouteWiringFix: false, localeFiles: false, lucideOptimizer: false, bufferStub: false,
+            reactEvalStub: false, optionalFirebaseStub: false, rolldownRuntimeStub: false, publicAssetImport: false,
+            autoOptimizeDeps: false,
+        });
+        expect(withBool.map((p) => p.name)).toEqual(["cfni:crashlytics-sourcemaps"]);
+
+        const withOpts = cloudflareNextIntl({
+            crashlyticsSourceMaps: { appId: "1:123:web:abc" },
+            autoDynamicPages: false, autoLocaleParams: false, autoImageLoader: false, autoClientMessages: false,
+            layoutQueriesCheck: false, firebaseAuthCheck: false, imageOptimizer: false, buildIdAsset: false,
+            cfWorkersClientStub: false, tailwindSources: false, staticNotFoundNoStore: false, userAgentStub: false,
+            vinextRouteWiringFix: false, localeFiles: false, lucideOptimizer: false, bufferStub: false,
+            reactEvalStub: false, optionalFirebaseStub: false, rolldownRuntimeStub: false, publicAssetImport: false,
+            autoOptimizeDeps: false,
+        });
+        expect(withOpts.map((p) => p.name)).toEqual(["cfni:crashlytics-sourcemaps"]);
+    });
 });
