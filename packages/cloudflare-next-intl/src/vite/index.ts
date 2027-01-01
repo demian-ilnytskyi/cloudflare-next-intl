@@ -62,6 +62,7 @@ export {
 export { vinextFastStaticHitPlugin } from "./vinext_fast_static_hit.js";
 export { staticNotFoundPlugin } from "./static_not_found_plugin.js";
 export { vinextStartupWarmupPlugin, type VinextStartupWarmupOptions } from "./vinext_startup_warmup.js";
+export { crashlyticsSourceMapsPlugin, type CrashlyticsSourceMapsOptions } from "./crashlytics_sourcemaps_plugin.js";
 export {
     autoWorkerRoutesPlugin,
     applyWorkerRoutes,

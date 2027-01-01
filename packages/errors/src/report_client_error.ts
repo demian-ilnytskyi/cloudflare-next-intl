@@ -49,9 +49,14 @@ export default async function reportClientError(
     classOrMethodName: string,
     params?: ErrorHandlingParams['params'],
 ): Promise<void> {
-    await reportClientErrorAction(
-        stringifyUnknown(error, true),
-        classOrMethodName,
-        mergeReportParams(params, errorMetadata(error)),
-    );
+    try {
+        await reportClientErrorAction(
+            stringifyUnknown(error, true),
+            classOrMethodName,
+            mergeReportParams(params, errorMetadata(error)),
+        );
+    } catch {
+        // Never turn a failed error-report action into an unhandled rejection
+        // (which would re-enter global error handlers and loop).
+    }
 }

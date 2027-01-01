@@ -18,4 +18,18 @@ export { default as useStaleDeployRecovery, shouldRecoverFromStaleDeploy } from 
 export { default as StaleDeployScripts, defaultReloadHtml } from './stale_deploy_scripts.js';
 export { default as createServerErrorAction } from './create_server_error_action.js';
 export { default as reportClientError } from './report_client_error.js';
+export {
+    default as classifyErrorLevel,
+    defaultInfoErrorPatterns,
+    defaultWarningErrorPatterns,
+    resolveAppVersion,
+    buildCrashlyticsAttributes,
+} from './classify_error_level.js';
+export type {
+    ErrorLevel,
+    ErrorLevelClassifier,
+    ClassifyErrorLevelOptions,
+    CrashlyticsAttributeValue,
+    BuildCrashlyticsAttributesOptions,
+} from './classify_error_level.js';
 export type { ErrorHandlingParams, ErrorHandlingRoutingConfig, ConsentValue, ErrorsRoutingConfig, ErrorsGenerateRoutingConfig } from './types.js';

@@ -7,6 +7,7 @@ import { staticNotFoundNoStorePlugin } from "./static_not_found_no_store.js";
 import { bufferStubPlugin } from "./buffer_stub.js";
 import { reactEvalStubPlugin } from "./react_eval_stub.js";
 import { optionalFirebaseStubPlugin } from "./optional_firebase_stub.js";
+import { crashlyticsSourceMapsPlugin, type CrashlyticsSourceMapsOptions } from "./crashlytics_sourcemaps_plugin.js";
 import { localeFilePlugin, type LocaleFilePluginOptions } from "./locale_file_plugin.js";
 import { imageOptimizerPlugin, type ImageOptimizerPluginOptions } from "../image_optimizer/index.js";
 
@@ -201,6 +202,14 @@ export interface CloudflareNextIntlOptions extends LocaleFilePluginOptions {
      * @default false
      */
     staticNotFound?: boolean;
+
+    /**
+     * Opt-in: emit hidden browser source maps and upload them to Firebase
+     * Crashlytics via `firebase crashlytics:sourcemap:upload` after client builds.
+     * Pass `true` or an options object to enable.
+     * @default false
+     */
+    crashlyticsSourceMaps?: boolean | CrashlyticsSourceMapsOptions;
 
     /**
      * Fill `assets.run_worker_first` in the generated `dist/server/wrangler.json`:
@@ -437,6 +446,17 @@ export function cloudflareNextIntl(options: CloudflareNextIntlOptions = {}): Plu
 
     if (options.staticNotFoundNoStore !== false) {
         plugins.push(staticNotFoundNoStorePlugin());
+    }
+
+    if (
+        options.crashlyticsSourceMaps === true ||
+        (typeof options.crashlyticsSourceMaps === "object" && options.crashlyticsSourceMaps !== null)
+    ) {
+        plugins.push(
+            crashlyticsSourceMapsPlugin(
+                typeof options.crashlyticsSourceMaps === "object" ? options.crashlyticsSourceMaps : {}
+            )
+        );
     }
 
     if (options.userAgentStub !== false) {

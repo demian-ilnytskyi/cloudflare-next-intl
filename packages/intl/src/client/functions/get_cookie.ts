@@ -12,6 +12,7 @@ import reportIntlError from "../../general/report_intl_error.js";
  *   logged instead of thrown).
  */
 export default function getCookie(name: string): string | null {
+    if (typeof document === 'undefined') return null;
     try {
         const cookie = document.cookie;
         const prefix = `${name}=`;

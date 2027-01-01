@@ -58,6 +58,13 @@ export default function installGlobalErrorOverride(config: ReportErrorConfig | u
         if (tag !== 'script' && tag !== 'link') return;
         const src = el.src || el.href;
         if (!src) return;
+        // Skip cross-origin scripts/stylesheets (commonly ad/tracker blockers)
+        // so every visitor with a blocker does not trigger a POST to the Worker.
+        try {
+            if (new URL(src, window.location.href).origin !== window.location.origin) return;
+        } catch {
+            // Keep reporting unparseable src values.
+        }
         void reportClientError(`Failed to load ${tag} resource: ${src}`, 'Global Resource Error Handler');
     }, true);
 

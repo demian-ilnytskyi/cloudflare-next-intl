@@ -362,4 +362,14 @@ describe('reportClientError (public entry, stringifies before the action boundar
             expect(onError.mock.calls[0][0].params).toEqual({ requestContext: {} });
         });
     });
+
+    it('swallows rejections from reportClientErrorAction so failed error reports never loop', async () => {
+        vi.resetModules();
+        vi.doMock('./report_client_error_action.js', () => ({
+            default: vi.fn().mockRejectedValue(new Error('An unexpected response was received from the server.')),
+        }));
+        const { default: isolatedReport } = await import('./report_client_error.js');
+        await expect(isolatedReport(new Error('boom'), 'ClientComponent-actionfail')).resolves.toBeUndefined();
+        vi.doUnmock('./report_client_error_action.js');
+    });
 });

@@ -120,19 +120,55 @@ describe('installGlobalErrorOverride', () => {
         })));
     });
 
-    it('reports a failed script resource that only reaches window during capture', async () => {
+    it('reports a failed same-origin script resource that only reaches window during capture', async () => {
+        const { default: install } = await import('./install_global_error_override.js');
+        const onError = vi.fn();
+        currentConfig = configWithOnError(onError);
+        install({ errorHandling: { overrideWindowErrors: true } });
+
+        const url = new URL('/chunks/app.js', window.location.href).href;
+        const script = document.createElement('script');
+        script.src = url;
+        document.body.appendChild(script);
+        script.dispatchEvent(new Event('error', { bubbles: false }));
+
+        await vi.waitFor(() => expect(onError).toHaveBeenCalledWith(expect.objectContaining({
+            error: `Failed to load script resource: ${url}`,
+            classOrMethodName: 'Global Resource Error Handler',
+            isClient: true,
+        })));
+        script.remove();
+    });
+
+    it('ignores cross-origin script resource errors (e.g. ad/tracker blockers)', async () => {
         const { default: install } = await import('./install_global_error_override.js');
         const onError = vi.fn();
         currentConfig = configWithOnError(onError);
         install({ errorHandling: { overrideWindowErrors: true } });
 
         const script = document.createElement('script');
-        script.src = 'https://example.test/chunks/app.js';
+        script.src = 'https://googleads.g.doubleclick.net/pagead/viewthroughconversion/123';
+        document.body.appendChild(script);
+        script.dispatchEvent(new Event('error', { bubbles: false }));
+
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(onError).not.toHaveBeenCalledWith(expect.objectContaining({ classOrMethodName: 'Global Resource Error Handler' }));
+        script.remove();
+    });
+
+    it('still reports a script resource error when src is unparseable', async () => {
+        const { default: install } = await import('./install_global_error_override.js');
+        const onError = vi.fn();
+        currentConfig = configWithOnError(onError);
+        install({ errorHandling: { overrideWindowErrors: true } });
+
+        const script = document.createElement('script');
+        Object.defineProperty(script, 'src', { value: 'http://[invalid', configurable: true });
         document.body.appendChild(script);
         script.dispatchEvent(new Event('error', { bubbles: false }));
 
         await vi.waitFor(() => expect(onError).toHaveBeenCalledWith(expect.objectContaining({
-            error: 'Failed to load script resource: https://example.test/chunks/app.js',
+            error: 'Failed to load script resource: http://[invalid',
             classOrMethodName: 'Global Resource Error Handler',
             isClient: true,
         })));
